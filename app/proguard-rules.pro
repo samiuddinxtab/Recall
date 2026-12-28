@@ -30,9 +30,14 @@
 -keep class com.example.ui.CalculatorViewModel { *; }
 -keep class com.example.ui.CalculatorViewModel$Factory { *; }
 
+# Keep BuildConfig version metadata accessed dynamically by AboutScreen
+-keep class com.example.BuildConfig { *; }
+
 # Keep domain models clean for debugging and reflection-free safety
 -keep class com.example.domain.HistoryEntry { *; }
 -keep class com.example.domain.AppSettings { *; }
 
-# Kotlin Coroutines
+# Kotlin Coroutines & Compose runtime
 -dontwarn kotlinx.coroutines.**
+-dontwarn androidx.compose.**
+

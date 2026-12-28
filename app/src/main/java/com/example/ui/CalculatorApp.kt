@@ -71,6 +71,7 @@ import com.example.ui.onboarding.OnboardingTarget
 import com.example.ui.onboarding.WelcomePersonalizeOverlay
 import com.example.ui.onboarding.onboardingTarget
 import com.example.ui.onboarding.rememberOnboardingBoundsState
+import com.example.ui.about.AboutScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.CalculatorTheme
 import kotlinx.coroutines.delay
@@ -90,6 +91,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
     val keyboardFocusRequester = remember { FocusRequester() }
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var showHistoryView by rememberSaveable { mutableStateOf(false) }
     var showTour by rememberSaveable { mutableStateOf(false) }
     var tourStepIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -111,8 +113,8 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
     }
 
     // Request focus for hardware keyboard events when on the calculator surface
-    LaunchedEffect(showSettings, showHistoryView) {
-        if (!showSettings && !showHistoryView) {
+    LaunchedEffect(showSettings, showAbout, showHistoryView) {
+        if (!showSettings && !showAbout && !showHistoryView) {
             runCatching { keyboardFocusRequester.requestFocus() }
         }
     }
@@ -174,6 +176,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
         !state.settings.hasCompletedOnboarding &&
         !showTour &&
         !showSettings &&
+        !showAbout &&
         !showHistoryView
 
     val activeTourSteps = remember(canUseOneHandedSnapshot) {
@@ -192,6 +195,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
         state.settings.hasSeenOneHandedTip,
         showTour,
         showSettings,
+        showAbout,
         showHistoryView
     ) {
         if (state.isOneHandedMode &&
@@ -201,6 +205,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
             !state.settings.hasSeenOneHandedTip &&
             !showTour &&
             !showSettings &&
+            !showAbout &&
             !showHistoryView
         ) {
             delay(360L)
@@ -212,6 +217,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
 
     val onReplayTourStable: () -> Unit = remember(onActionStable) {
         {
+            showAbout = false
             showSettings = false
             showHistoryView = false
             showOneHandedTip = false
@@ -240,7 +246,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                 .focusRequester(keyboardFocusRequester)
                 .focusable()
                 .onPreviewKeyEvent { keyEvent ->
-                    if (showSettings || showHistoryView) return@onPreviewKeyEvent false
+                    if (showSettings || showAbout || showHistoryView) return@onPreviewKeyEvent false
                     val action = mapHardwareKeyEvent(keyEvent) ?: return@onPreviewKeyEvent false
                     onActionStable(action)
                     true
@@ -266,14 +272,20 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                     val copyLabel = stringResource(R.string.app_name)
                     val coroutineScope = rememberCoroutineScope()
 
-                    val handleCopy: (String) -> Unit = remember(context, copyLabel, copiedMsg, snackbarHostState, coroutineScope) {
+                    val showSnackbarMessage: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
+                        { message ->
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+                            }
+                        }
+                    }
+
+                    val handleCopy: (String) -> Unit = remember(context, copyLabel, copiedMsg, showSnackbarMessage) {
                         { text ->
                             if (text.isNotEmpty()) {
                                 ClipboardHelper.copyText(context, copyLabel, text)
-                                coroutineScope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(copiedMsg, duration = SnackbarDuration.Short)
-                                }
+                                showSnackbarMessage(copiedMsg)
                             }
                         }
                     }
@@ -286,6 +298,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                     }
 
                     val onOpenSettingsStable: () -> Unit = remember { { showSettings = true } }
+                    val onOpenAboutStable: () -> Unit = remember { { showAbout = true } }
                     val onOpenHistoryStable: () -> Unit = remember { { showHistoryView = true } }
                     val onCloseHistoryStable: () -> Unit = remember { { showHistoryView = false } }
                     val onSwipeDeleteStable: () -> Unit = remember(onActionStable) {
@@ -346,13 +359,20 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                     }
 
                     if (isTwoPane) {
-                        if (showSettings) {
+                        if (showAbout) {
+                            AboutScreen(
+                                onNavigateBack = { showAbout = false },
+                                onShowMessage = showSnackbarMessage,
+                                applyWindowInsets = false
+                            )
+                        } else if (showSettings) {
                             SettingsScreen(
                                 settings = state.settings,
                                 onAction = onActionStable,
                                 onNavigateBack = { showSettings = false },
                                 applyWindowInsets = false,
-                                onReplayTour = onReplayTourStable
+                                onReplayTour = onReplayTourStable,
+                                onOpenAbout = onOpenAboutStable
                             )
                         } else {
                         Row(modifier = Modifier.fillMaxSize()) {
@@ -439,13 +459,20 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                             onScaleChange = onOneHandedScaleChangeStable,
                             resizeHandleTargetModifier = Modifier.onboardingTarget(OnboardingTarget.RESIZE_HANDLE, boundsState)
                         ) {
-                            if (showSettings) {
+                            if (showAbout) {
+                                AboutScreen(
+                                    onNavigateBack = { showAbout = false },
+                                    onShowMessage = showSnackbarMessage,
+                                    applyWindowInsets = false
+                                )
+                            } else if (showSettings) {
                                 SettingsScreen(
                                     settings = state.settings,
                                     onAction = onActionStable,
                                     onNavigateBack = { showSettings = false },
                                     applyWindowInsets = false,
-                                    onReplayTour = onReplayTourStable
+                                    onReplayTour = onReplayTourStable,
+                                    onOpenAbout = onOpenAboutStable
                                 )
                             } else {
                             SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
@@ -590,7 +617,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
             )
 
             // Multi-step interactive spotlight walkthrough
-            if (showTour && !showSettings && !showHistoryView) {
+            if (showTour && !showSettings && !showAbout && !showHistoryView) {
                 CoachMarkSpotlightOverlay(
                     steps = activeTourSteps,
                     currentStepIndex = tourStepIndex.coerceIn(0, activeTourSteps.lastIndex.coerceAtLeast(0)),
@@ -616,7 +643,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                         }
                     }
                 )
-            } else if (showOneHandedTip && !showSettings && !showHistoryView) {
+            } else if (showOneHandedTip && !showSettings && !showAbout && !showHistoryView) {
                 // Contextual one-time hint the first time the user enters one-handed mode
                 CoachMarkSpotlightOverlay(
                     steps = listOf(OneHandedResizeTipStep),

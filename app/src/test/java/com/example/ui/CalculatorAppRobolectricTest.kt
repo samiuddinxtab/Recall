@@ -1,6 +1,10 @@
 package com.example.ui
 
+import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -23,6 +27,8 @@ import com.example.domain.AppSettings
 import com.example.domain.CalculatorEngine
 import com.example.domain.OneHandedSide
 import com.example.domain.ThemeMode
+import com.example.ui.components.ClipboardHelper
+import com.example.ui.components.ExternalIntentHelper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -509,5 +516,96 @@ class CalculatorAppRobolectricTest {
         assertEquals(com.example.domain.CalculationError.NONE, viewModel.uiState.value.error)
         assertEquals("12+3", viewModel.uiState.value.rawExpression)
         assertEquals("15", viewModel.uiState.value.livePreview)
+    }
+
+    @Test
+    fun settings_openAboutAndLicensesDialog_displaysVersionPrivacyAndReturnsToSettings() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_about_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("about_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_version_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_privacy_badge").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("about_licenses_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_licenses_dialog").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("about_licenses_close_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("about_licenses_dialog").fetchSemanticsNodes().size)
+
+        composeTestRule.onNodeWithTag("about_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun about_upiSupport_launchesUpiIntentAndFallbackCopiesUpiId() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("action_open_about").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("about_support_upi_card").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val startedIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
+        assertEquals("upi", startedIntent.data?.scheme)
+        assertEquals("pay", startedIntent.data?.host)
+        assertEquals("samiuddin.own@indie", startedIntent.data?.getQueryParameter("pa"))
+        assertEquals("Samiuddin", startedIntent.data?.getQueryParameter("pn"))
+        assertEquals("INR", startedIntent.data?.getQueryParameter("cu"))
+
+        // Verify ActivityNotFoundException fallback copies VPA to clipboard and reports message
+        var snackbarMessage: String? = null
+        val noUpiAppContext = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent?) {
+                throw ActivityNotFoundException("No UPI app installed")
+            }
+        }
+        ExternalIntentHelper.launchUpiTip(
+            context = noUpiAppContext,
+            onFallbackCopied = { snackbarMessage = it }
+        )
+
+        assertEquals("samiuddin.own@indie", ClipboardHelper.readText(app))
+        assertEquals("UPI ID copied to clipboard", snackbarMessage)
+    }
+
+    @Test
+    fun oneHandedMode_openAbout_staysInsideOneHandedWindowAndReturnsToSettings() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("key_equals").performClick()
+        composeTestRule.onNodeWithTag("key_equals").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.isOneHandedMode)
+
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("action_open_about").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("about_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("one_handed_frame").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("one_handed_resize_handle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("one_handed_exit_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("about_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
+        assertTrue(viewModel.uiState.value.isOneHandedMode)
     }
 }

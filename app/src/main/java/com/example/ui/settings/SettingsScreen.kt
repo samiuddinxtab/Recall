@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Pin
@@ -93,7 +94,8 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     applyWindowInsets: Boolean = true,
-    onReplayTour: (() -> Unit)? = null
+    onReplayTour: (() -> Unit)? = null,
+    onOpenAbout: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onNavigateBack)
 
@@ -130,6 +132,19 @@ fun SettingsScreen(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.cd_navigate_back)
                         )
+                    }
+                },
+                actions = {
+                    if (onOpenAbout != null) {
+                        IconButton(
+                            onClick = onOpenAbout,
+                            modifier = Modifier.testTag("action_open_about")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = stringResource(R.string.cd_open_about)
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -274,6 +289,18 @@ fun SettingsScreen(
                             valueLabel = stringResource(R.string.setting_replay_tour_desc),
                             onClick = onReplayTour,
                             tag = "setting_replay_tour_row"
+                        )
+                    }
+                }
+
+                if (onOpenAbout != null) {
+                    SettingsSection(title = stringResource(R.string.settings_section_about)) {
+                        SettingsChoiceRow(
+                            icon = Icons.Outlined.Info,
+                            title = stringResource(R.string.setting_about),
+                            valueLabel = stringResource(R.string.setting_about_desc),
+                            onClick = onOpenAbout,
+                            tag = "setting_about_row"
                         )
                     }
                 }
