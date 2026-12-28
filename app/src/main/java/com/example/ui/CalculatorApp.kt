@@ -1,0 +1,638 @@
+package com.example.ui
+
+import android.app.Activity
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.domain.CalculationError
+import com.example.domain.HistoryEntry
+import com.example.domain.NumberFormatter
+import com.example.ui.components.CalculatorDisplay
+import com.example.ui.components.CalculatorKeypad
+import com.example.ui.components.ClipboardHelper
+import com.example.ui.components.OneHandedContainer
+import com.example.ui.components.mapHardwareKeyEvent
+import com.example.ui.history.HistoryPanel
+import com.example.ui.onboarding.CalculatorTourSteps
+import com.example.ui.onboarding.CoachMarkSpotlightOverlay
+import com.example.ui.onboarding.OneHandedResizeTipStep
+import com.example.ui.onboarding.OnboardingTarget
+import com.example.ui.onboarding.WelcomePersonalizeOverlay
+import com.example.ui.onboarding.onboardingTarget
+import com.example.ui.onboarding.rememberOnboardingBoundsState
+import com.example.ui.settings.SettingsScreen
+import com.example.ui.theme.CalculatorTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Root composable hosting theme, keep-screen-on handling, snackbars, hardware keyboard input,
+ * adaptive two-pane layout, shared-element History transition, Samsung One UI–style
+ * one-handed mode, and Settings navigation.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun CalculatorApp(viewModel: CalculatorViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val keyboardFocusRequester = remember { FocusRequester() }
+
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showHistoryView by rememberSaveable { mutableStateOf(false) }
+    var showTour by rememberSaveable { mutableStateOf(false) }
+    var tourStepIndex by rememberSaveable { mutableIntStateOf(0) }
+    var showOneHandedTip by remember { mutableStateOf(false) }
+    var canUseOneHandedSnapshot by remember { mutableStateOf(true) }
+    val boundsState = rememberOnboardingBoundsState()
+
+    // Apply Keep Screen On flag dynamically based on user preference
+    DisposableEffect(context, state.settings.keepScreenOn) {
+        val window = (context as? Activity)?.window
+        if (state.settings.keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Request focus for hardware keyboard events when on the calculator surface
+    LaunchedEffect(showSettings, showHistoryView) {
+        if (!showSettings && !showHistoryView) {
+            runCatching { keyboardFocusRequester.requestFocus() }
+        }
+    }
+
+    // Collect one-shot snackbar feedback events
+    val copiedMsg by rememberUpdatedState(stringResource(R.string.snackbar_copied))
+    val pastedMsg by rememberUpdatedState(stringResource(R.string.snackbar_pasted))
+    val nothingToPasteMsg by rememberUpdatedState(stringResource(R.string.snackbar_nothing_to_paste))
+    val historyClearedMsg by rememberUpdatedState(stringResource(R.string.snackbar_history_cleared))
+    val entryDeletedMsg by rememberUpdatedState(stringResource(R.string.snackbar_entry_deleted))
+    val undoLabel by rememberUpdatedState(stringResource(R.string.action_undo))
+
+    LaunchedEffect(viewModel) {
+        viewModel.feedback.collect { event ->
+            when (event) {
+                CalculatorFeedback.Copied -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(copiedMsg, duration = SnackbarDuration.Short)
+                }
+                CalculatorFeedback.Pasted -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(pastedMsg, duration = SnackbarDuration.Short)
+                }
+                CalculatorFeedback.NothingToPaste -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(nothingToPasteMsg, duration = SnackbarDuration.Short)
+                }
+                CalculatorFeedback.HistoryCleared -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(historyClearedMsg, duration = SnackbarDuration.Short)
+                }
+                is CalculatorFeedback.EntryDeleted -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = entryDeletedMsg,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.onAction(CalculatorAction.UndoDeleteHistoryEntry(event.entry))
+                    }
+                }
+            }
+        }
+    }
+
+    val onActionStable: (CalculatorAction) -> Unit = remember(viewModel) {
+        { action -> viewModel.onAction(action) }
+    }
+
+    val isCalculationEmpty = state.rawExpression.isEmpty() &&
+        !state.isResultDisplayed &&
+        state.error == CalculationError.NONE
+
+    val currentRawResult by rememberUpdatedState(state.rawResultForCopy)
+    val currentFormattedExpr by rememberUpdatedState(state.formattedExpression)
+
+    val showWelcome = state.isSettingsLoaded &&
+        !state.settings.hasCompletedOnboarding &&
+        !showTour &&
+        !showSettings &&
+        !showHistoryView
+
+    val activeTourSteps = remember(canUseOneHandedSnapshot) {
+        if (canUseOneHandedSnapshot) {
+            CalculatorTourSteps
+        } else {
+            CalculatorTourSteps.filter { it.target != OnboardingTarget.EQUALS }
+        }
+    }
+
+    LaunchedEffect(
+        state.isOneHandedMode,
+        canUseOneHandedSnapshot,
+        state.isSettingsLoaded,
+        state.settings.hasCompletedOnboarding,
+        state.settings.hasSeenOneHandedTip,
+        showTour,
+        showSettings,
+        showHistoryView
+    ) {
+        if (state.isOneHandedMode &&
+            canUseOneHandedSnapshot &&
+            state.isSettingsLoaded &&
+            state.settings.hasCompletedOnboarding &&
+            !state.settings.hasSeenOneHandedTip &&
+            !showTour &&
+            !showSettings &&
+            !showHistoryView
+        ) {
+            delay(360L)
+            showOneHandedTip = true
+        } else {
+            showOneHandedTip = false
+        }
+    }
+
+    val onReplayTourStable: () -> Unit = remember(onActionStable) {
+        {
+            showSettings = false
+            showHistoryView = false
+            showOneHandedTip = false
+            onActionStable(CalculatorAction.SetOneHandedMode(false))
+            onActionStable(CalculatorAction.SetOnboardingCompleted(true))
+            tourStepIndex = 0
+            showTour = true
+        }
+    }
+
+    val onTrySampleStable: () -> Unit = remember(onActionStable) {
+        {
+            showHistoryView = false
+            onActionStable(CalculatorAction.LoadSampleExpression("24×15"))
+        }
+    }
+
+    CalculatorTheme(
+        themeMode = state.settings.themeMode,
+        dynamicColor = state.settings.dynamicColor
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(keyboardFocusRequester)
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (showSettings || showHistoryView) return@onPreviewKeyEvent false
+                    val action = mapHardwareKeyEvent(keyEvent) ?: return@onPreviewKeyEvent false
+                    onActionStable(action)
+                    true
+                },
+                contentWindowInsets = WindowInsets.safeDrawing,
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            ) { innerPadding ->
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    val isTwoPane = maxWidth >= 600.dp || (maxWidth > maxHeight && maxWidth >= 520.dp)
+                    val isCompactHeight = maxHeight < 520.dp
+                    val canUseOneHanded = !isTwoPane && maxHeight >= 520.dp
+                    LaunchedEffect(canUseOneHanded) { canUseOneHandedSnapshot = canUseOneHanded }
+                    val currentLocale = LocalConfiguration.current.locales[0]
+                    val decimalSeparator = remember(state.settings.separatorStyle, currentLocale) {
+                        NumberFormatter.resolveSymbols(state.settings.separatorStyle, currentLocale).decimalSeparator
+                    }
+
+                    val copyLabel = stringResource(R.string.app_name)
+                    val coroutineScope = rememberCoroutineScope()
+
+                    val handleCopy: (String) -> Unit = remember(context, copyLabel, copiedMsg, snackbarHostState, coroutineScope) {
+                        { text ->
+                            if (text.isNotEmpty()) {
+                                ClipboardHelper.copyText(context, copyLabel, text)
+                                coroutineScope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(copiedMsg, duration = SnackbarDuration.Short)
+                                }
+                            }
+                        }
+                    }
+
+                    val handlePaste: () -> Unit = remember(context, onActionStable) {
+                        {
+                            val text = ClipboardHelper.readText(context).orEmpty()
+                            onActionStable(CalculatorAction.PasteText(text))
+                        }
+                    }
+
+                    val onOpenSettingsStable: () -> Unit = remember { { showSettings = true } }
+                    val onOpenHistoryStable: () -> Unit = remember { { showHistoryView = true } }
+                    val onCloseHistoryStable: () -> Unit = remember { { showHistoryView = false } }
+                    val onSwipeDeleteStable: () -> Unit = remember(onActionStable) {
+                        { onActionStable(CalculatorAction.Backspace) }
+                    }
+                    val onMemoryRecallStable: () -> Unit = remember(onActionStable) {
+                        { onActionStable(CalculatorAction.MemoryRecall) }
+                    }
+                    val onMemoryClearStable: () -> Unit = remember(onActionStable) {
+                        { onActionStable(CalculatorAction.MemoryClear) }
+                    }
+                    val onResultCopyStable: () -> Unit = remember(handleCopy) {
+                        { handleCopy(currentRawResult) }
+                    }
+                    val onDisplayCopyStable: () -> Unit = remember(handleCopy) {
+                        { handleCopy(currentRawResult.ifEmpty { currentFormattedExpr }) }
+                    }
+                    val onClearAllHistoryStable: () -> Unit = remember(onActionStable) {
+                        { onActionStable(CalculatorAction.ClearAllHistory) }
+                    }
+                    val onCopyResultStable: (HistoryEntry) -> Unit = remember(handleCopy) {
+                        { entry -> handleCopy(entry.result) }
+                    }
+                    val onDeleteHistoryStable: (HistoryEntry) -> Unit = remember(onActionStable) {
+                        { entry -> onActionStable(CalculatorAction.DeleteHistoryEntry(entry)) }
+                    }
+                    val onCopyAllStable: (HistoryEntry) -> Unit = remember(context, state.settings.separatorStyle, currentLocale, handleCopy) {
+                        { entry ->
+                            val exprDisplay = NumberFormatter.formatExpression(
+                                entry.expression,
+                                state.settings.separatorStyle,
+                                currentLocale
+                            )
+                            handleCopy(context.getString(R.string.share_entry_format, exprDisplay, entry.result))
+                        }
+                    }
+                    val onShareStable: (HistoryEntry) -> Unit = remember(context, state.settings.separatorStyle, currentLocale) {
+                        { entry ->
+                            val exprDisplay = NumberFormatter.formatExpression(
+                                entry.expression,
+                                state.settings.separatorStyle,
+                                currentLocale
+                            )
+                            ClipboardHelper.shareCalculation(context, exprDisplay, entry.result)
+                        }
+                    }
+                    val onExitOneHandedStable: () -> Unit = remember(onActionStable) {
+                        { onActionStable(CalculatorAction.SetOneHandedMode(false)) }
+                    }
+                    val onToggleOneHandedSideStable: () -> Unit = remember(onActionStable) {
+                        { onActionStable(CalculatorAction.ToggleOneHandedSide) }
+                    }
+                    val onOneHandedScaleChangeStable: (Float) -> Unit = remember(onActionStable) {
+                        { scale ->
+                            onActionStable(CalculatorAction.SetOneHandedScale(scale))
+                            onActionStable(CalculatorAction.SetOneHandedTipSeen(true))
+                        }
+                    }
+
+                    if (isTwoPane) {
+                        if (showSettings) {
+                            SettingsScreen(
+                                settings = state.settings,
+                                onAction = onActionStable,
+                                onNavigateBack = { showSettings = false },
+                                applyWindowInsets = false,
+                                onReplayTour = onReplayTourStable
+                            )
+                        } else {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.18f)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
+                            ) {
+                                CalculatorDisplay(
+                                    formattedExpression = state.formattedExpression,
+                                    displayResult = state.displayResult,
+                                    livePreview = state.livePreview,
+                                    error = state.error,
+                                    isResultDisplayed = state.isResultDisplayed,
+                                    hasMemory = state.hasMemory,
+                                    formattedMemory = state.formattedMemory,
+                                    showHistoryButton = false,
+                                    showHistoryDragHandle = false,
+                                    onOpenHistory = {},
+                                    onOpenSettings = onOpenSettingsStable,
+                                    onResultCopy = onResultCopyStable,
+                                    onDisplayCopy = onDisplayCopyStable,
+                                    onDisplayPaste = handlePaste,
+                                    onSwipeDelete = onSwipeDeleteStable,
+                                    onSwipeDownOpenHistory = {},
+                                    onMemoryRecall = onMemoryRecallStable,
+                                    onMemoryClear = onMemoryClearStable,
+                                    hapticsEnabled = state.settings.hapticsEnabled,
+                                    settingsTargetModifier = Modifier.onboardingTarget(OnboardingTarget.SETTINGS, boundsState),
+                                    modifier = Modifier
+                                        .weight(if (isCompactHeight) 0.30f else 0.31f)
+                                        .onboardingTarget(OnboardingTarget.DISPLAY, boundsState)
+                                )
+
+                                CalculatorKeypad(
+                                    decimalSeparator = decimalSeparator,
+                                    hasMemory = state.hasMemory,
+                                    isCalculationEmpty = false,
+                                    hapticsEnabled = state.settings.hapticsEnabled,
+                                    soundEnabled = state.settings.soundEnabled,
+                                    compactHeight = isCompactHeight,
+                                    onAction = onActionStable,
+                                    memoryRowTargetModifier = Modifier.onboardingTarget(OnboardingTarget.MEMORY_ROW, boundsState),
+                                    equalsTargetModifier = Modifier.onboardingTarget(OnboardingTarget.EQUALS, boundsState),
+                                    modifier = Modifier.weight(if (isCompactHeight) 0.70f else 0.69f)
+                                )
+                            }
+
+                            VerticalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            )
+
+                            HistoryPanel(
+                                groups = state.historyGroups,
+                                historyEnabled = state.settings.historyEnabled,
+                                separatorStyle = state.settings.separatorStyle,
+                                showCloseButton = false,
+                                onClose = {},
+                                onEntryClick = { onActionStable(CalculatorAction.LoadHistoryEntry(it)) },
+                                onCopyAll = onCopyAllStable,
+                                onCopyResult = onCopyResultStable,
+                                onShare = onShareStable,
+                                onDelete = onDeleteHistoryStable,
+                                onClearAll = onClearAllHistoryStable,
+                                onOpenSettings = onOpenSettingsStable,
+                                onTrySample = onTrySampleStable,
+                                modifier = Modifier
+                                    .weight(0.82f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                        }
+                    } else {
+                        val oneHandedActive = state.isOneHandedMode && canUseOneHanded
+                        OneHandedContainer(
+                            active = oneHandedActive,
+                            side = state.settings.oneHandedSide,
+                            hapticsEnabled = state.settings.hapticsEnabled,
+                            scale = state.settings.oneHandedScale,
+                            onExit = onExitOneHandedStable,
+                            onToggleSide = onToggleOneHandedSideStable,
+                            onScaleChange = onOneHandedScaleChangeStable,
+                            resizeHandleTargetModifier = Modifier.onboardingTarget(OnboardingTarget.RESIZE_HANDLE, boundsState)
+                        ) {
+                            if (showSettings) {
+                                SettingsScreen(
+                                    settings = state.settings,
+                                    onAction = onActionStable,
+                                    onNavigateBack = { showSettings = false },
+                                    applyWindowInsets = false,
+                                    onReplayTour = onReplayTourStable
+                                )
+                            } else {
+                            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                                AnimatedContent(
+                                    targetState = showHistoryView,
+                                    transitionSpec = {
+                                        if (targetState) {
+                                            (slideInVertically(
+                                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                                                initialOffsetY = { -it / 5 }
+                                            ) + fadeIn(tween(220))) togetherWith fadeOut(tween(150))
+                                        } else {
+                                            fadeIn(tween(200)) togetherWith
+                                                (slideOutVertically(
+                                                    animationSpec = tween(220),
+                                                    targetOffsetY = { -it / 5 }
+                                                ) + fadeOut(tween(160)))
+                                        }
+                                    },
+                                    label = "calc_history_transition"
+                                ) { showingHistory ->
+                                    if (showingHistory) {
+                                        BackHandler { showHistoryView = false }
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                                .sharedBounds(
+                                                    sharedContentState = rememberSharedContentState(key = "calc_surface"),
+                                                    animatedVisibilityScope = this@AnimatedContent
+                                                ),
+                                            shape = RoundedCornerShape(28.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            tonalElevation = 1.dp
+                                        ) {
+                                            HistoryPanel(
+                                                groups = state.historyGroups,
+                                                historyEnabled = state.settings.historyEnabled,
+                                                separatorStyle = state.settings.separatorStyle,
+                                                showCloseButton = true,
+                                                hapticsEnabled = state.settings.hapticsEnabled,
+                                                onClose = onCloseHistoryStable,
+                                                onEntryClick = { entry ->
+                                                    onActionStable(CalculatorAction.LoadHistoryEntry(entry))
+                                                    showHistoryView = false
+                                                },
+                                                onCopyAll = onCopyAllStable,
+                                                onCopyResult = onCopyResultStable,
+                                                onShare = onShareStable,
+                                                onDelete = onDeleteHistoryStable,
+                                                onClearAll = onClearAllHistoryStable,
+                                                onOpenSettings = {
+                                                    showHistoryView = false
+                                                    showSettings = true
+                                                },
+                                                onTrySample = onTrySampleStable
+                                            )
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(0.30f)
+                                                    .fillMaxWidth()
+                                                    .sharedBounds(
+                                                        sharedContentState = rememberSharedContentState(key = "calc_surface"),
+                                                        animatedVisibilityScope = this@AnimatedContent
+                                                    )
+                                            ) {
+                                                CalculatorDisplay(
+                                                    formattedExpression = state.formattedExpression,
+                                                    displayResult = state.displayResult,
+                                                    livePreview = state.livePreview,
+                                                    error = state.error,
+                                                    isResultDisplayed = state.isResultDisplayed,
+                                                    hasMemory = state.hasMemory,
+                                                    formattedMemory = state.formattedMemory,
+                                                    showHistoryButton = true,
+                                                    showHistoryDragHandle = true,
+                                                    onOpenHistory = onOpenHistoryStable,
+                                                    onOpenSettings = onOpenSettingsStable,
+                                                    onResultCopy = onResultCopyStable,
+                                                    onDisplayCopy = onDisplayCopyStable,
+                                                    onDisplayPaste = handlePaste,
+                                                    onSwipeDelete = onSwipeDeleteStable,
+                                                    onSwipeDownOpenHistory = onOpenHistoryStable,
+                                                    onMemoryRecall = onMemoryRecallStable,
+                                                    onMemoryClear = onMemoryClearStable,
+                                                    hapticsEnabled = state.settings.hapticsEnabled,
+                                                    settingsTargetModifier = Modifier.onboardingTarget(OnboardingTarget.SETTINGS, boundsState),
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .onboardingTarget(OnboardingTarget.DISPLAY, boundsState)
+                                                )
+                                            }
+
+                                            CalculatorKeypad(
+                                                decimalSeparator = decimalSeparator,
+                                                hasMemory = state.hasMemory,
+                                                isCalculationEmpty = isCalculationEmpty && canUseOneHanded,
+                                                hapticsEnabled = state.settings.hapticsEnabled,
+                                                soundEnabled = state.settings.soundEnabled,
+                                                compactHeight = false,
+                                                onAction = onActionStable,
+                                                memoryRowTargetModifier = Modifier.onboardingTarget(OnboardingTarget.MEMORY_ROW, boundsState),
+                                                equalsTargetModifier = Modifier.onboardingTarget(OnboardingTarget.EQUALS, boundsState),
+                                                modifier = Modifier
+                                                    .weight(0.70f)
+                                                    .padding(bottom = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Fresh-install quick personalization sheet (palette & hand choice)
+            WelcomePersonalizeOverlay(
+                visible = showWelcome,
+                selectedTheme = state.settings.themeMode,
+                selectedHand = state.settings.oneHandedSide,
+                hapticsEnabled = state.settings.hapticsEnabled,
+                onSelectTheme = { mode -> onActionStable(CalculatorAction.SetThemeMode(mode)) },
+                onSelectHand = { side -> onActionStable(CalculatorAction.SetOneHandedSide(side)) },
+                onStartTour = {
+                    onActionStable(CalculatorAction.SetOnboardingCompleted(true))
+                    tourStepIndex = 0
+                    showTour = true
+                },
+                onSkip = {
+                    onActionStable(CalculatorAction.SetOnboardingCompleted(true))
+                }
+            )
+
+            // Multi-step interactive spotlight walkthrough
+            if (showTour && !showSettings && !showHistoryView) {
+                CoachMarkSpotlightOverlay(
+                    steps = activeTourSteps,
+                    currentStepIndex = tourStepIndex.coerceIn(0, activeTourSteps.lastIndex.coerceAtLeast(0)),
+                    boundsState = boundsState,
+                    hapticsEnabled = state.settings.hapticsEnabled,
+                    onNext = {
+                        if (tourStepIndex >= activeTourSteps.lastIndex) {
+                            showTour = false
+                            tourStepIndex = 0
+                        } else {
+                            tourStepIndex += 1
+                        }
+                    },
+                    onSkip = {
+                        showTour = false
+                        tourStepIndex = 0
+                    },
+                    onTryAction = { step ->
+                        if (step.target == OnboardingTarget.EQUALS) {
+                            showTour = false
+                            tourStepIndex = 0
+                            onActionStable(CalculatorAction.SetOneHandedMode(true))
+                        }
+                    }
+                )
+            } else if (showOneHandedTip && !showSettings && !showHistoryView) {
+                // Contextual one-time hint the first time the user enters one-handed mode
+                CoachMarkSpotlightOverlay(
+                    steps = listOf(OneHandedResizeTipStep),
+                    currentStepIndex = 0,
+                    boundsState = boundsState,
+                    hapticsEnabled = state.settings.hapticsEnabled,
+                    onNext = {
+                        showOneHandedTip = false
+                        onActionStable(CalculatorAction.SetOneHandedTipSeen(true))
+                    },
+                    onSkip = {
+                        showOneHandedTip = false
+                        onActionStable(CalculatorAction.SetOneHandedTipSeen(true))
+                    }
+                )
+            }
+        }
+    }
+}

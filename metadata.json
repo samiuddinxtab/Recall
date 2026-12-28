@@ -1,0 +1,6 @@
+{
+  "name": "Recall",
+  "description": "Recall — a clean Material You calculator with history, memory, one-handed mode, and precise BigDecimal math.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
