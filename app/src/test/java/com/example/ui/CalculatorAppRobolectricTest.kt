@@ -25,6 +25,7 @@ import com.example.data.HistoryRepository
 import com.example.data.SettingsRepository
 import com.example.domain.AppSettings
 import com.example.domain.CalculatorEngine
+import com.example.domain.DecimalPrecision
 import com.example.domain.OneHandedSide
 import com.example.domain.ThemeMode
 import com.example.ui.components.ClipboardHelper
@@ -76,6 +77,7 @@ class CalculatorAppRobolectricTest {
         viewModel.onAction(CalculatorAction.SetOneHandedMode(false))
         viewModel.onAction(CalculatorAction.SetOneHandedSide(OneHandedSide.RIGHT))
         viewModel.onAction(CalculatorAction.SetOneHandedScale(AppSettings.DEFAULT_ONE_HANDED_SCALE))
+        viewModel.onAction(CalculatorAction.SetDecimalPrecision(DecimalPrecision.UP_TO_2))
         viewModel.onAction(CalculatorAction.SetOnboardingCompleted(true))
         viewModel.onAction(CalculatorAction.SetOneHandedTipSeen(true))
     }
@@ -546,7 +548,7 @@ class CalculatorAppRobolectricTest {
     }
 
     @Test
-    fun about_upiSupport_launchesUpiIntentAndFallbackCopiesUpiId() {
+    fun about_upiSupport_showsQrCopiesVpaAndLaunchesCleanUpiIntent() {
         composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
         composeTestRule.waitForIdle()
 
@@ -558,6 +560,13 @@ class CalculatorAppRobolectricTest {
         composeTestRule.onNodeWithTag("about_support_upi_card").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("about_upi_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_upi_qr_image").assertIsDisplayed()
+
+        // Verify Open App launches clean static UPI URI (pa, pn, cu without tn)
+        composeTestRule.onNodeWithTag("about_upi_open_app_button").performClick()
+        composeTestRule.waitForIdle()
+
         val app = ApplicationProvider.getApplicationContext<Application>()
         val startedIntent = Shadows.shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, startedIntent.action)
@@ -566,8 +575,15 @@ class CalculatorAppRobolectricTest {
         assertEquals("samiuddin.own@indie", startedIntent.data?.getQueryParameter("pa"))
         assertEquals("Samiuddin", startedIntent.data?.getQueryParameter("pn"))
         assertEquals("INR", startedIntent.data?.getQueryParameter("cu"))
+        assertEquals(null, startedIntent.data?.getQueryParameter("tn"))
 
-        // Verify ActivityNotFoundException fallback copies VPA to clipboard and reports message
+        // Verify Copy UPI ID copies VPA and dismisses dialog
+        composeTestRule.onNodeWithTag("about_upi_copy_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("samiuddin.own@indie", ClipboardHelper.readText(app))
+        assertEquals(0, composeTestRule.onAllNodesWithTag("about_upi_dialog").fetchSemanticsNodes().size)
+
+        // Verify ActivityNotFoundException fallback copies VPA and reports message
         var snackbarMessage: String? = null
         val noUpiAppContext = object : ContextWrapper(app) {
             override fun startActivity(intent: Intent?) {
@@ -579,8 +595,40 @@ class CalculatorAppRobolectricTest {
             onFallbackCopied = { snackbarMessage = it }
         )
 
-        assertEquals("samiuddin.own@indie", ClipboardHelper.readText(app))
         assertEquals("UPI ID copied to clipboard", snackbarMessage)
+    }
+
+    @Test
+    fun settings_decimalPrecisionWholeAndThreeDecimals_roundsFormattedResult() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // 100 ÷ 3 defaults to UP_TO_2 ("33.33")
+        composeTestRule.onNodeWithTag("key_1").performClick()
+        composeTestRule.onNodeWithTag("key_00").performClick()
+        composeTestRule.onNodeWithTag("key_divide").performClick()
+        composeTestRule.onNodeWithTag("key_3").performClick()
+        composeTestRule.onNodeWithTag("key_equals").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("33.33", viewModel.uiState.value.displayResult)
+
+        // Switch to Whole numbers (0 decimals) -> "33"
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_precision_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("precision_option_whole").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(DecimalPrecision.WHOLE, viewModel.uiState.value.settings.decimalPrecision)
+        assertEquals("33", viewModel.uiState.value.displayResult)
+
+        // Switch to Up to 3 decimals -> "33.333"
+        composeTestRule.onNodeWithTag("setting_precision_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("precision_option_up_to_3").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(DecimalPrecision.UP_TO_3, viewModel.uiState.value.settings.decimalPrecision)
+        assertEquals("33.333", viewModel.uiState.value.displayResult)
     }
 
     @Test

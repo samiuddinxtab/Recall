@@ -4,14 +4,23 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
 import com.example.BuildConfig
 import com.example.R
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import java.io.File
+import java.io.FileOutputStream
 
 /**
- * Zero-permission external intent launchers for UPI tipping, GitHub links,
- * and pre-filled developer email feedback with clipboard fallbacks.
+ * Zero-permission external intent launchers and offline UPI QR utilities for
+ * UPI tipping, GitHub links, and pre-filled developer email feedback.
  */
 object ExternalIntentHelper {
 
@@ -21,29 +30,54 @@ object ExternalIntentHelper {
     const val UPI_VPA = "samiuddin.own@indie"
     const val UPI_PAYEE_NAME = "Samiuddin"
 
+    /**
+     * Standard static UPI URI containing mandatory payee parameters (pa, pn, cu).
+     * Omits merchant-only parameters (tn, tr, mc) for broadest compatibility.
+     */
     fun buildUpiUri(
         vpa: String = UPI_VPA,
-        payeeName: String = UPI_PAYEE_NAME,
-        note: String = "Tip for Recall Calculator"
+        payeeName: String = UPI_PAYEE_NAME
     ): Uri {
         return Uri.Builder()
             .scheme("upi")
             .authority("pay")
             .appendQueryParameter("pa", vpa)
             .appendQueryParameter("pn", payeeName)
-            .appendQueryParameter("tn", note)
             .appendQueryParameter("cu", "INR")
             .build()
+    }
+
+    /**
+     * Renders a crisp, high-contrast black-on-white UPI QR code bitmap completely offline.
+     */
+    fun generateUpiQrBitmap(
+        payload: String = buildUpiUri().toString(),
+        sizePx: Int = 720
+    ): Bitmap {
+        val hints = mapOf(
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            EncodeHintType.MARGIN to 2
+        )
+        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+        val pixels = IntArray(sizePx * sizePx)
+        for (y in 0 until sizePx) {
+            val offset = y * sizePx
+            for (x in 0 until sizePx) {
+                pixels[offset + x] = if (matrix[x, y]) Color.BLACK else Color.WHITE
+            }
+        }
+        return Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+        }
     }
 
     fun launchUpiTip(
         context: Context,
         vpa: String = UPI_VPA,
         payeeName: String = UPI_PAYEE_NAME,
-        note: String = context.getString(R.string.about_upi_note),
         onFallbackCopied: (String) -> Unit
     ) {
-        val intent = Intent(Intent.ACTION_VIEW, buildUpiUri(vpa = vpa, payeeName = payeeName, note = note)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, buildUpiUri(vpa = vpa, payeeName = payeeName)).apply {
             if (context !is Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -54,6 +88,50 @@ object ExternalIntentHelper {
             ClipboardHelper.copyText(context, "UPI ID", vpa)
             onFallbackCopied(context.getString(R.string.about_upi_fallback_copied))
         } catch (_: SecurityException) {
+            ClipboardHelper.copyText(context, "UPI ID", vpa)
+            onFallbackCopied(context.getString(R.string.about_upi_fallback_copied))
+        }
+    }
+
+    /**
+     * Exports the offline-generated UPI QR PNG to app cache and opens the system share sheet
+     * so users can save or upload it straight into BHIM / GPay / PhonePe ("Scan from Gallery").
+     */
+    fun shareUpiQr(
+        context: Context,
+        vpa: String = UPI_VPA,
+        payeeName: String = UPI_PAYEE_NAME,
+        onFallbackCopied: (String) -> Unit
+    ) {
+        try {
+            val qrDir = File(context.cacheDir, "qr").apply { mkdirs() }
+            val qrFile = File(qrDir, "recall_upi_qr.png")
+            val bitmap = generateUpiQrBitmap(buildUpiUri(vpa = vpa, payeeName = payeeName).toString())
+            FileOutputStream(qrFile).use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            }
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                qrFile
+            )
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, contentUri)
+                putExtra(Intent.EXTRA_TEXT, vpa)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                sendIntent,
+                context.getString(R.string.about_upi_share_title)
+            ).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(chooser)
+        } catch (_: Exception) {
             ClipboardHelper.copyText(context, "UPI ID", vpa)
             onFallbackCopied(context.getString(R.string.about_upi_fallback_copied))
         }

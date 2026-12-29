@@ -328,6 +328,7 @@ fun SettingsScreen(
             options = DecimalPrecision.entries,
             selected = settings.decimalPrecision,
             labelFor = { precisionLabel(it) },
+            optionTagFor = { "precision_option_${it.name.lowercase()}" },
             onSelect = {
                 onAction(CalculatorAction.SetDecimalPrecision(it))
                 showPrecisionDialog = false
@@ -526,6 +527,7 @@ private fun <T> SingleChoiceDialog(
     options: List<T>,
     selected: T,
     labelFor: @Composable (T) -> String,
+    optionTagFor: ((T) -> String)? = null,
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -533,7 +535,7 @@ private fun <T> SingleChoiceDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { option ->
                     val isSelected = option == selected
                     Row(
@@ -545,7 +547,11 @@ private fun <T> SingleChoiceDialog(
                                 onClick = { onSelect(option) },
                                 role = Role.RadioButton
                             )
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .let { base ->
+                                val tag = optionTagFor?.invoke(option)
+                                if (tag != null) base.testTag(tag) else base
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
@@ -704,11 +710,14 @@ private fun themeModeDescription(mode: ThemeMode): String = when (mode) {
 
 @Composable
 private fun precisionLabel(precision: DecimalPrecision): String = when (precision) {
-    DecimalPrecision.AUTO -> stringResource(R.string.precision_auto)
+    DecimalPrecision.WHOLE -> stringResource(R.string.precision_whole)
+    DecimalPrecision.UP_TO_2 -> stringResource(R.string.precision_up_to_2)
+    DecimalPrecision.UP_TO_3 -> stringResource(R.string.precision_up_to_3)
     DecimalPrecision.FIXED_2 -> stringResource(R.string.precision_2)
     DecimalPrecision.FIXED_4 -> stringResource(R.string.precision_4)
     DecimalPrecision.FIXED_6 -> stringResource(R.string.precision_6)
     DecimalPrecision.FIXED_8 -> stringResource(R.string.precision_8)
+    DecimalPrecision.AUTO -> stringResource(R.string.precision_auto)
 }
 
 @Composable

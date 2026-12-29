@@ -74,7 +74,7 @@ object NumberFormatter {
     ): String {
         val normalized = normalizeZero(value)
         if (normalized.compareTo(BigDecimal.ZERO) == 0) {
-            return if (precision.fixedScale != null) {
+            return if (precision.fixedScale != null && !precision.stripTrailingZeros && precision.fixedScale > 0) {
                 val symbols = resolveSymbols(separatorStyle, locale)
                 "0${symbols.decimalSeparator}${"0".repeat(precision.fixedScale)}"
             } else {
@@ -83,7 +83,8 @@ object NumberFormatter {
         }
 
         val absVal = normalized.abs()
-        val useScientific = absVal >= SCIENTIFIC_HIGH_THRESHOLD || absVal < SCIENTIFIC_LOW_THRESHOLD
+        val useScientific = absVal >= SCIENTIFIC_HIGH_THRESHOLD ||
+            (precision.fixedScale == null && absVal < SCIENTIFIC_LOW_THRESHOLD)
         val symbols = resolveSymbols(separatorStyle, locale)
 
         if (useScientific) {
@@ -92,7 +93,18 @@ object NumberFormatter {
         }
 
         val formattedPlain = if (precision.fixedScale != null) {
-            normalized.setScale(precision.fixedScale, RoundingMode.HALF_UP).toPlainString()
+            val scaled = normalized.setScale(precision.fixedScale, RoundingMode.HALF_UP)
+            if (scaled.compareTo(BigDecimal.ZERO) == 0) {
+                if (precision.stripTrailingZeros || precision.fixedScale == 0) {
+                    "0"
+                } else {
+                    "0.${"0".repeat(precision.fixedScale)}"
+                }
+            } else if (precision.stripTrailingZeros) {
+                scaled.stripTrailingZeros().toPlainString()
+            } else {
+                scaled.toPlainString()
+            }
         } else {
             val rounded = normalizeZero(normalized.round(DISPLAY_MATH_CONTEXT).stripTrailingZeros())
             rounded.toPlainString()

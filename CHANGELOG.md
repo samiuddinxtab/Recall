@@ -7,7 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] - 2026-12-28
+
 ### Added
+- **Everyday Decimal Precision Modes:** Added **Whole numbers (0)**, **Up to 2 decimals** (new default), **Up to 3 decimals**, and **Fixed 2 decimals (0.00)** in Settings while preserving full 34-digit internal precision for recalculation and memory.
+- **Offline UPI QR Dialog & Gallery Sharing:** Added a zero-permission, locally generated ZXing QR code dialog in **About → Support Indie Dev** with **Copy UPI ID**, **Share QR** (via `FileProvider` for *Scan from Gallery*), and a simplified static `upi://pay` launcher fallback so P2P tips work reliably in BHIM, GPay, and PhonePe.
+
+### Changed
+- **Default Precision:** Changed default `DecimalPrecision` from `AUTO` to `UP_TO_2` so division results round cleanly to 2 decimals while integers omit trailing `.00`.
+
+### Included from Initial Polish
 - **Recall Rebrand & Sync:** Named the app **Recall** across `strings.xml`, `settings.gradle.kts`, and `metadata.json`.
 - **Repository Documentation Suite:** Added `README.md`, `DESIGN_SYSTEM.md`, `TESTING.md`, `AGENTS.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md`, and `docs/GESTURES_AND_NAVIGATION.md`.
 - **Expressive Adaptive App Icon:** Created a modern 2×2 tactile keycap icon (`+`, `−`, `×` in crisp off-white with a coral-orange `#FF5B35` `=` focal key on `#182430`), updated Android 13+ monochrome vector (`ic_launcher_monochrome.xml`), and generated `mdpi`–`xxxhdpi` square/round fallback PNGs.

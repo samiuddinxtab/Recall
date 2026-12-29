@@ -81,6 +81,7 @@ class CalculatorViewModel(
     private var saveMemoryJob: Job? = null
     private val pendingSettingsJobs = mutableMapOf<String, Job>()
     private var pendingThemeMode: ThemeMode? = null
+    private var pendingDecimalPrecision: DecimalPrecision? = null
     private var pendingOneHandedSide: OneHandedSide? = null
     private var pendingOneHandedScale: Float? = null
     private var pendingOnboardingCompleted: Boolean? = null
@@ -206,7 +207,7 @@ class CalculatorViewModel(
             is CalculatorAction.SetDynamicColor -> viewModelScope.launch { settingsRepository.setDynamicColor(action.enabled) }
             is CalculatorAction.SetHapticsEnabled -> viewModelScope.launch { settingsRepository.setHapticsEnabled(action.enabled) }
             is CalculatorAction.SetSoundEnabled -> viewModelScope.launch { settingsRepository.setSoundEnabled(action.enabled) }
-            is CalculatorAction.SetDecimalPrecision -> viewModelScope.launch { settingsRepository.setDecimalPrecision(action.precision) }
+            is CalculatorAction.SetDecimalPrecision -> setDecimalPrecision(action.precision)
             is CalculatorAction.SetSeparatorStyle -> viewModelScope.launch { settingsRepository.setSeparatorStyle(action.style) }
             is CalculatorAction.SetKeepScreenOn -> viewModelScope.launch { settingsRepository.setKeepScreenOn(action.enabled) }
             is CalculatorAction.SetHistoryEnabled -> viewModelScope.launch { settingsRepository.setHistoryEnabled(action.enabled) }
@@ -248,6 +249,13 @@ class CalculatorViewModel(
                 merged = merged.copy(themeMode = target)
             }
         }
+        pendingDecimalPrecision?.let { target ->
+            if (incoming.decimalPrecision == target) {
+                pendingDecimalPrecision = null
+            } else {
+                merged = merged.copy(decimalPrecision = target)
+            }
+        }
         pendingOneHandedSide?.let { target ->
             if (incoming.oneHandedSide == target) {
                 pendingOneHandedSide = null
@@ -284,6 +292,13 @@ class CalculatorViewModel(
         currentSettings = currentSettings.copy(themeMode = mode)
         _uiState.update { it.copy(settings = currentSettings) }
         launchSettingsWrite("theme_mode") { settingsRepository.setThemeMode(mode) }
+    }
+
+    private fun setDecimalPrecision(precision: DecimalPrecision) {
+        pendingDecimalPrecision = precision
+        currentSettings = currentSettings.copy(decimalPrecision = precision)
+        emitState()
+        launchSettingsWrite("decimal_precision") { settingsRepository.setDecimalPrecision(precision) }
     }
 
     private fun setOnboardingCompleted(completed: Boolean) {

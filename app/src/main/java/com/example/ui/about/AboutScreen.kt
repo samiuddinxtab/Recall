@@ -31,16 +31,20 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,11 +54,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.ui.components.ClipboardHelper
 import com.example.ui.components.ExternalIntentHelper
 
 /**
@@ -85,6 +92,7 @@ fun AboutScreen(
 
     val context = LocalContext.current
     var showLicensesDialog by rememberSaveable { mutableStateOf(false) }
+    var showSupportDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier
@@ -225,12 +233,7 @@ fun AboutScreen(
                 // Support / Tip Jar section (UPI)
                 AboutSectionHeader(title = stringResource(R.string.about_section_support)) {
                     Surface(
-                        onClick = {
-                            ExternalIntentHelper.launchUpiTip(
-                                context = context,
-                                onFallbackCopied = onShowMessage
-                            )
-                        },
+                        onClick = { showSupportDialog = true },
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -376,6 +379,29 @@ fun AboutScreen(
     if (showLicensesDialog) {
         OpenSourceLicensesDialog(onDismiss = { showLicensesDialog = false })
     }
+
+    if (showSupportDialog) {
+        SupportUpiDialog(
+            onCopyUpiId = {
+                ClipboardHelper.copyText(context, "UPI ID", ExternalIntentHelper.UPI_VPA)
+                showSupportDialog = false
+                onShowMessage(context.getString(R.string.about_upi_fallback_copied))
+            },
+            onShareQr = {
+                ExternalIntentHelper.shareUpiQr(
+                    context = context,
+                    onFallbackCopied = onShowMessage
+                )
+            },
+            onOpenUpiApp = {
+                ExternalIntentHelper.launchUpiTip(
+                    context = context,
+                    onFallbackCopied = onShowMessage
+                )
+            },
+            onDismiss = { showSupportDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -511,6 +537,142 @@ private fun OpenSourceLicensesDialog(onDismiss: () -> Unit) {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("about_licenses_close_button")
+            ) {
+                Text(stringResource(R.string.about_licenses_close))
+            }
+        }
+    )
+}
+
+@Composable
+private fun SupportUpiDialog(
+    onCopyUpiId: () -> Unit,
+    onShareQr: () -> Unit,
+    onOpenUpiApp: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val qrBitmap = remember {
+        ExternalIntentHelper.generateUpiQrBitmap().asImageBitmap()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("about_upi_dialog"),
+        title = {
+            Text(
+                text = stringResource(R.string.about_upi_title),
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    bitmap = qrBitmap,
+                    contentDescription = stringResource(R.string.cd_upi_qr_code),
+                    modifier = Modifier
+                        .size(196.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .testTag("about_upi_qr_image")
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = ExternalIntentHelper.UPI_VPA,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.about_upi_dialog_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Button(
+                    onClick = onCopyUpiId,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("about_upi_copy_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.about_upi_copy_button))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onShareQr,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("about_upi_share_qr_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.about_upi_share_qr_button),
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenUpiApp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("about_upi_open_app_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.about_upi_open_app_button),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.about_upi_dialog_p2p_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("about_upi_close_button")
             ) {
                 Text(stringResource(R.string.about_licenses_close))
             }

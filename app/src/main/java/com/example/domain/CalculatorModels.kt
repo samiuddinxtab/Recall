@@ -22,12 +22,18 @@ enum class ThemeMode {
 /**
  * Controls how many decimal digits are shown in formatted results.
  */
-enum class DecimalPrecision(val fixedScale: Int?) {
-    AUTO(null),
-    FIXED_2(2),
-    FIXED_4(4),
-    FIXED_6(6),
-    FIXED_8(8)
+enum class DecimalPrecision(
+    val fixedScale: Int?,
+    val stripTrailingZeros: Boolean = false
+) {
+    WHOLE(0, stripTrailingZeros = false),
+    UP_TO_2(2, stripTrailingZeros = true),
+    UP_TO_3(3, stripTrailingZeros = true),
+    FIXED_2(2, stripTrailingZeros = false),
+    FIXED_4(4, stripTrailingZeros = false),
+    FIXED_6(6, stripTrailingZeros = false),
+    FIXED_8(8, stripTrailingZeros = false),
+    AUTO(null, stripTrailingZeros = true)
 }
 
 /**
@@ -67,7 +73,7 @@ data class AppSettings(
     val dynamicColor: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val soundEnabled: Boolean = false,
-    val decimalPrecision: DecimalPrecision = DecimalPrecision.AUTO,
+    val decimalPrecision: DecimalPrecision = DecimalPrecision.UP_TO_2,
     val separatorStyle: SeparatorStyle = SeparatorStyle.INDIAN,
     val keepScreenOn: Boolean = false,
     val historyEnabled: Boolean = true,

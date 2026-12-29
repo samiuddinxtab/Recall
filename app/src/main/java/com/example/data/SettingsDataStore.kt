@@ -78,7 +78,7 @@ class SettingsRepository(context: Context) {
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: false,
-            decimalPrecision = prefs[Keys.DECIMAL_PRECISION].toEnumOrDefault(DecimalPrecision.AUTO),
+            decimalPrecision = prefs[Keys.DECIMAL_PRECISION].toEnumOrDefault(DecimalPrecision.UP_TO_2),
             separatorStyle = prefs[Keys.SEPARATOR_STYLE].toEnumOrDefault(SeparatorStyle.INDIAN),
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             historyEnabled = prefs[Keys.HISTORY_ENABLED] ?: true,

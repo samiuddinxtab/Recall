@@ -1,0 +1,3 @@
+• Smarter Decimal Precision: New "Up to 2 decimals" default keeps whole answers clean while rounding long division results (e.g., 37,375.9565217 → 37,375.96)
+• More Formatting Choices: Added Whole numbers (0), Up to 3 decimals, and Fixed 2 decimals (0.00) alongside 4, 6, 8, and Auto (Full)
+• Reliable Offline UPI Tipping: Added an in-app scannable UPI QR code dialog with one-tap Copy UPI ID and Share QR (for Scan from Gallery in BHIM, GPay & PhonePe)

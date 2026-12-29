@@ -124,8 +124,11 @@
     <string name="setting_sound_desc">Play a subtle click when tapping keys</string>
 
     <string name="setting_precision">Decimal precision</string>
+    <string name="precision_whole">Whole numbers (0 decimals)</string>
+    <string name="precision_up_to_2">Up to 2 decimals (Default)</string>
+    <string name="precision_up_to_3">Up to 3 decimals</string>
     <string name="precision_auto">Auto (up to 12 digits)</string>
-    <string name="precision_2">2 decimal places</string>
+    <string name="precision_2">Fixed 2 decimals (0.00)</string>
     <string name="precision_4">4 decimal places</string>
     <string name="precision_6">6 decimal places</string>
     <string name="precision_8">8 decimal places</string>
@@ -216,6 +219,13 @@
     <string name="about_upi_payee_name">Samiuddin</string>
     <string name="about_upi_note">Tip for Recall Calculator</string>
     <string name="about_upi_fallback_copied">UPI ID copied to clipboard</string>
+    <string name="about_upi_dialog_hint">Scan this QR from another phone, or copy the UPI ID / share the QR to pay from GPay, PhonePe, or BHIM.</string>
+    <string name="about_upi_dialog_p2p_note">Some UPI apps (like BHIM) restrict direct app links for personal UPI IDs—Copy UPI ID or Share QR works everywhere.</string>
+    <string name="about_upi_copy_button">Copy UPI ID</string>
+    <string name="about_upi_share_qr_button">Share QR</string>
+    <string name="about_upi_open_app_button">Open App</string>
+    <string name="about_upi_share_title">Share UPI QR Code</string>
+    <string name="cd_upi_qr_code">UPI QR code for samiuddin.own@indie</string>
 
     <string name="about_section_links">Links &amp; Feedback</string>
     <string name="about_source_code">Source Code</string>
@@ -237,6 +247,6 @@
     <string name="about_licenses_mit_heading">Recall — MIT License</string>
     <string name="about_licenses_mit_body">Copyright © 2026 Samiuddin.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to the standard MIT License terms.</string>
     <string name="about_licenses_libraries_heading">Open-Source Libraries &amp; Fonts</string>
-    <string name="about_licenses_libraries_body">• Jetpack Compose &amp; Material 3 (Apache License 2.0)\n• AndroidX Room &amp; DataStore (Apache License 2.0)\n• Kotlin &amp; Kotlin Coroutines (Apache License 2.0)\n• Outfit &amp; Inter Fonts (SIL Open Font License 1.1)</string>
+    <string name="about_licenses_libraries_body">• Jetpack Compose &amp; Material 3 (Apache License 2.0)\n• AndroidX Room &amp; DataStore (Apache License 2.0)\n• Kotlin &amp; Kotlin Coroutines (Apache License 2.0)\n• ZXing Core QR Encoder (Apache License 2.0)\n• Outfit &amp; Inter Fonts (SIL Open Font License 1.1)</string>
     <string name="about_footer_made_by">Built with care by Samiuddin • MIT Licensed</string>
 </resources>

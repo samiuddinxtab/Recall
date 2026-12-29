@@ -150,6 +150,31 @@ class CalculatorEngineTest {
     }
 
     @Test
+    fun formatting_supportsWholeAndUpToPrecisionModes() {
+        val sample = BigDecimal("37375.9565217")
+        assertEquals("37,376", NumberFormatter.formatResult(sample, DecimalPrecision.WHOLE, SeparatorStyle.INDIAN))
+        assertEquals("37,375.96", NumberFormatter.formatResult(sample, DecimalPrecision.UP_TO_2, SeparatorStyle.INDIAN))
+        assertEquals("37,375.957", NumberFormatter.formatResult(sample, DecimalPrecision.UP_TO_3, SeparatorStyle.INDIAN))
+
+        // Clean integers stay clutter-free under UP_TO_2 / UP_TO_3 while FIXED_2 pads
+        val whole = BigDecimal("4")
+        assertEquals("4", NumberFormatter.formatResult(whole, DecimalPrecision.WHOLE, SeparatorStyle.INDIAN))
+        assertEquals("4", NumberFormatter.formatResult(whole, DecimalPrecision.UP_TO_2, SeparatorStyle.INDIAN))
+        assertEquals("4", NumberFormatter.formatResult(whole, DecimalPrecision.UP_TO_3, SeparatorStyle.INDIAN))
+        assertEquals("4.00", NumberFormatter.formatResult(whole, DecimalPrecision.FIXED_2, SeparatorStyle.INDIAN))
+
+        // Negative tiny values round cleanly to positive zero without "-0"
+        assertEquals("0", NumberFormatter.formatResult(BigDecimal("-0.001"), DecimalPrecision.UP_TO_2, SeparatorStyle.INDIAN))
+        assertEquals("0.00", NumberFormatter.formatResult(BigDecimal("-0.001"), DecimalPrecision.FIXED_2, SeparatorStyle.INDIAN))
+
+        // Huge numbers still use scientific notation under UP_TO_2
+        assertEquals(
+            "9.99999999998E+23",
+            evalFormatted("999999999999×999999999999", precision = DecimalPrecision.UP_TO_2)
+        )
+    }
+
+    @Test
     fun edgeCases_loneDecimalAndEmptyParensReturnInvalidExpression() {
         assertEquals(
             CalculationResult.Error(CalculationError.INVALID_EXPRESSION),
