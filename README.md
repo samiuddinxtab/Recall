@@ -22,12 +22,9 @@
 
 ## Visual Showcase
 
-> Drop captured screenshots and 5–10s demo clips into `docs/images/` before tagging a release so this showcase renders live on GitHub.
-
-| Theme & Layout | Ergonomics & History |
-| :---: | :---: |
-| **Braun / Dieter Rams & AMOLED Black**<br/>`docs/images/showcase-themes.png` | **Double-Tap `=` Corner Docking & Resize**<br/>`docs/images/demo-one-handed.gif` |
-| **Swipe-Down Date-Grouped History**<br/>`docs/images/showcase-history.png` | **About, Privacy Badge & UPI Support**<br/>`docs/images/showcase-about.png` |
+| Calculator (Braun Theme) | Curated Themes | About & Support | One-Handed Mode |
+| :---: | :---: | :---: | :---: |
+| <img src="screenshots/01-calculator-braun.png" width="200" alt="Recall Calculator Braun Theme" /> | <img src="screenshots/02-themes.png" width="200" alt="Recall Theme Picker" /> | <img src="screenshots/03-about-support.png" width="200" alt="Recall About and Support Screen" /> | <img src="screenshots/04-one-handed-mode.png" width="200" alt="Recall One-Handed Mode" /> |
 
 ---
 
