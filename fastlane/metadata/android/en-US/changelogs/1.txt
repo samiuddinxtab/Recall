@@ -1,0 +1,6 @@
+• Initial v1.0.0 release of Recall
+• 34-digit BigDecimal math engine with live preview & phone-style percentages
+• GPU-accelerated one-handed reachability mode with drag-to-resize & side switching
+• Date-grouped local Room calculation history with swipe gestures & Undo
+• 7 curated & Material You themes, bundled Outfit/Inter tabular fonts, and regional number formatting
+• Dedicated About & Support screen with MIT license details and zero-SDK UPI tipping

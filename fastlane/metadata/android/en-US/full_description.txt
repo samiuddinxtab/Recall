@@ -1,0 +1,11 @@
+Recall is an offline-first Android calculator crafted with Jetpack Compose, Material Design 3, and 34-digit IEEE decimal128 (BigDecimal) math.
+
+100% Offline • Zero Permissions • No Ads • No Trackers
+
+Key Features:
+• Precision Math & Live Preview: Evaluates expressions dynamically as you type with BigDecimal precision, phone-calculator percentage behavior (200 + 10% = 220), auto-closed parentheses, and repeated = chaining.
+• One-Handed Reachability Mode: Double-tap = on an empty display to dock and scale the entire calculator (including History, Settings, and About) into the bottom-left or bottom-right corner (58%–90%). Drag the corner grip to resize, double-tap to reset, or tap the gutter chevron to switch hands.
+• Date-Grouped Calculation History: Swipe down on the display (or tap the History icon) to browse calculations grouped by Today, Yesterday, and date. Reload any entry, delete with Undo, share/copy results, or enable 7-day / 30-day auto-pruning.
+• Always-Visible Memory: Keep track of running memory (mc, m+, m-, mr) with a live m = ... chip in the display card—tap to recall or long-press to clear.
+• Curated Palettes & Formatting: Choose from 7 themes (System, Light, Dark, AMOLED Black, Braun / Dieter Rams, Nordic Slate & Sage, Obsidian & Amber), Android 12+ Dynamic Color, configurable decimal precision, and 6 number grouping styles including Indian numbering (5,24,895.50).
+• Adaptive & Keyboard-Ready: Switches automatically to a split two-pane workspace on tablets and foldables, and supports physical keyboards and numpads.

@@ -7,6 +7,9 @@
     <a href="https://github.com/samiuddinxtab/Recall/releases/latest">
       <img src="https://img.shields.io/badge/Download-Latest%20APK-1D4ED8?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK" />
     </a>
+    <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aistudio.basiccalc.qvxrmk%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsamiuddinxtab%2FRecall%22%2C%22author%22%3A%22samiuddinxtab%22%2C%22name%22%3A%22Recall%22%7D">
+      <img src="https://img.shields.io/badge/Get%20it%20on-Obtainium-6750A4?style=for-the-badge&logo=android&logoColor=white" alt="Get it on Obtainium" />
+    </a>
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/License-MIT-2D6A4F?style=for-the-badge" alt="MIT License" />
     </a>
@@ -17,6 +20,17 @@
 ---
 
 **Recall** is a modern, expressive Android calculator built with **100% Jetpack Compose**, **Material Design 3**, and **precision `BigDecimal` math**. Named for its always-visible memory chip, instant history recall, and persistent session state, Recall pairs hardware-inspired typography and curated color palettes with a Samsung One UI–inspired **One-Handed Mode**—with zero ads, zero tracking, and zero Android permissions.
+
+---
+
+## Install / Update via Obtainium
+
+Keep **Recall** automatically updated directly from GitHub Releases using [Obtainium](https://obtainium.imranr.dev/):
+
+- **One-Click Install:** [**Add Recall to Obtainium**](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.aistudio.basiccalc.qvxrmk%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsamiuddinxtab%2FRecall%22%2C%22author%22%3A%22samiuddinxtab%22%2C%22name%22%3A%22Recall%22%7D)
+- **Manual Repo URL:** `https://github.com/samiuddinxtab/Recall`
+
+> Because **Recall** uses the same signing key for all GitHub Releases (and includes Fastlane metadata with zero proprietary trackers for **IzzyOnDroid**), you can switch seamlessly between GitHub Releases, Obtainium, and IzzyOnDroid without uninstalling.
 
 ---
 
