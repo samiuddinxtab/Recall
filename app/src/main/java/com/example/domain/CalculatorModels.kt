@@ -66,6 +66,14 @@ enum class OneHandedSide {
 }
 
 /**
+ * Function assigned to the top-row secondary utility key (Row 1, Column 2).
+ */
+enum class SecondaryKeyAction {
+    PARENTHESES,
+    PLUS_MINUS
+}
+
+/**
  * Persisted user preferences.
  */
 data class AppSettings(
@@ -80,6 +88,7 @@ data class AppSettings(
     val historyAutoDelete: HistoryAutoDelete = HistoryAutoDelete.NEVER,
     val oneHandedSide: OneHandedSide = OneHandedSide.RIGHT,
     val oneHandedScale: Float = DEFAULT_ONE_HANDED_SCALE,
+    val secondaryKeyAction: SecondaryKeyAction = SecondaryKeyAction.PARENTHESES,
     val hasCompletedOnboarding: Boolean = false,
     val hasSeenOneHandedTip: Boolean = false
 ) {

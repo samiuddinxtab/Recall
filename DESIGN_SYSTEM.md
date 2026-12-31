@@ -11,10 +11,10 @@ Every surface and key category maps to an explicit semantic token inside `LocalC
 | Semantic Role | Controls | Visual Intent |
 | :--- | :--- | :--- |
 | **Display Surface** | `displaySurface` | Recessed tonal container separating expression/result from keypad keys |
-| **Digits** | `0–9`, `00`, `.`, `⌫` (`digitContainer` / `digitContent`) | High-legibility, low-glare primary keycaps |
-| **Memory** | `mc`, `m+`, `m−`, `mr`, `m =` chip (`memory*`) | Receding background; intensifies (`memoryActive*`) only when memory is non-zero |
-| **Operators & Modifier** | `÷`, `×`, `−`, `+` (`operator*`), `%` (`utility*`) | Medium tonal weight creating a distinct logic/arithmetic column and row |
-| **Clear (`C`)** | `C` (`clearContainer` / `clearContent`) | Cautionary coral / terracotta tint signaling destructive reset |
+| **Digits** | `0–9` (with hold-for-decimal legend inside `0`), `00`, `⌫` (`digitContainer` / `digitContent`) | High-legibility, low-glare primary keycaps |
+| **Memory** | `mc`, `m+`, `m−`, `mr`, `m =` chip (`memory*`) | Distinct, static, flat hairline-bordered accent squircles scaled to **95%** of all other keys (`memoryContainer` / `memoryContent`, invariant across memory states), paired with a flat dot-free hairline-bordered `m = ...` display chip |
+| **Operators & Modifier** | `÷`, `×`, `−`, `+` (`operator*`), `( )` / `+/−` & `%` (`utility*`) | Medium tonal weight creating a distinct logic/arithmetic column and row |
+| **Clear (`AC` / `C`)** | `AC` when empty / `C` otherwise (`clearContainer` / `clearContent`) | Bold Braun-inspired solid signal crimson/terracotta keycap with crisp `#FFFFFF` ink across every theme |
 | **Equals (`=`)** | `=` (`equalsContainer` / `equalsContent`) | Sole dominant focal anchor mapped to `colorScheme.primary` |
 
 ---
@@ -26,20 +26,20 @@ All hex values are defined in `app/src/main/java/com/example/ui/theme/Color.kt`.
 ### Standard & Dynamic Modes
 Dynamic Color (Android 12+ / API 31+) is supported on `SYSTEM`, `LIGHT`, `DARK`, and `AMOLED` modes when enabled by the user.
 
-| Mode | Canvas (`background`) | Display (`displaySurface`) | Digits | Operators (`÷ × − +`) | Clear (`C`) | Equals (`=`) |
+| Mode | Canvas (`background`) | Display (`displaySurface`) | Digits | Operators (`÷ × − +`) | Clear (`AC` / `C`) | Equals (`=`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Light (Refined Material You)** | `#F3F5FA` | `#ECEFF7` | `#FFFFFF` / `#161B29` | `#D3DCF2` / `#14328A` | `#FDE2E1` / `#B91C1C` | `#1D4ED8` / `#FFFFFF` |
-| **Dark (Refined Material You)** | `#11141C` | `#181C27` | `#202635` / `#EEF1F6` | `#26355E` / `#98BAFF` | `#3B2025` / `#F87171` | `#6099FF` / `#0B1426` |
-| **AMOLED Black** | `#000000` | `#0C0F16` | `#171B24` / `#E9EDF2` | `#1E2B4D` / `#91B4FF` | `#361C20` / `#F87171` | `#5B93FF` / `#091122` |
+| **Light (Refined Material You)** | `#F3F5FA` | `#ECEFF7` | `#FFFFFF` / `#161B29` | `#D3DCF2` / `#14328A` | `#C42D35` / `#FFFFFF` | `#1D4ED8` / `#FFFFFF` |
+| **Dark (Refined Material You)** | `#11141C` | `#181C27` | `#232A3A` / `#EEF1F6` | `#283966` / `#A2C2FF` | `#C43B34` / `#FFFFFF` | `#6099FF` / `#0B1426` |
+| **AMOLED Black** | `#000000` | `#0C0F16` | `#191E29` / `#E9EDF2` | `#213159` / `#9EBEFF` | `#B8352F` / `#FFFFFF` | `#5B93FF` / `#091122` |
 
 ### Curated Fixed Palettes (`ThemeMode.isCuratedPalette == true`)
 Curated palettes disable wallpaper Dynamic Color (`dynamicColorAllowed = supportsDynamicColor && !settings.themeMode.isCuratedPalette`) to preserve calibrated contrast:
 
-| Palette | Canvas | Display | Digits | Operators & `%` | Clear (`C`) | Equals (`=`) |
+| Palette | Canvas | Display | Digits | Operators & `%` | Clear (`AC` / `C`) | Equals (`=`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Braun / Dieter Rams** | `#F2F0EC` | `#E8E5DF` | `#FFFFFF` / `#1C1C1E` | `#D6D2C9` / `#1C1C1E` | `#E05A47` / `#FFFFFF` | `#1C1C1E` / `#FFFFFF` |
-| **Nordic Slate & Sage** | `#F4F6F5` | `#EBF0ED` | `#FFFFFF` / `#1E2923` | `#D3E0D9` / `#1E2923` | `#F2D6D3` / `#9E3B33` | `#2D6A4F` / `#FFFFFF` |
-| **Obsidian & Amber** | `#121316` | `#1A1C20` | `#22252A` / `#F3F4F6` | `#2C3038` / `#F59E0B` | `#3A2022` / `#F87171` | `#F59E0B` / `#121316` |
+| **Braun / Dieter Rams** | `#F2F0EC` | `#E8E5DF` | `#FFFFFF` / `#1C1C1E` | `#D6D2C9` / `#1C1C1E` | `#BD3B29` / `#FFFFFF` | `#1C1C1E` / `#FFFFFF` |
+| **Nordic Slate & Sage** | `#F4F6F5` | `#EBF0ED` | `#FFFFFF` / `#1E2923` | `#CFE0D7` / `#1E2923` | `#B64035` / `#FFFFFF` | `#2D6A4F` / `#FFFFFF` |
+| **Obsidian & Amber** | `#121316` | `#1A1C20` | `#252930` / `#F3F4F6` | `#2E333D` / `#F59E0B` | `#B83E28` / `#FFFFFF` | `#F59E0B` / `#121316` |
 
 > **System Bar Contrast:** `CalculatorTheme` automatically updates `isAppearanceLightStatusBars` and `isAppearanceLightNavigationBars` from `colorScheme.background.luminance() > 0.5f`. Never hardcode hex values inside UI Composables—always read from `MaterialTheme.colorScheme` or `LocalCalculatorKeyColors.current`.
 
@@ -65,7 +65,7 @@ Recall bundles **Outfit** (`res/font/outfit.ttf`) and **Inter** (`res/font/inter
 
 ### Responsive Font Scaling Rules
 - **Expression Auto-Shrink (`CalculatorDisplay.kt`):** Smoothly spring-animates from `64sp` (`≤ 6` chars) → `56sp` → `48sp` → `40sp` → `32sp` → `28sp` → `24sp` (`> 22` chars); shrinks to `26sp` / `24sp` once a final result is shown (`0.72f` multiplier, `18sp` floor in compact two-pane layouts).
-- **Result & Live Preview:** `50sp` (`≤ 10`), `38sp` (`≤ 14`), `30sp` (`> 14`) for final results; `28sp` at `72%` alpha for live previews; `24sp` in `error` color on errors (`0.74f` multiplier, `16sp` floor when compact).
+- **Result & Live Preview:** `50sp` (`≤ 10`), `38sp` (`≤ 14`), `30sp` (`> 14`) for final results; `28sp` at `92%` alpha for WCAG AA live previews; `24sp` in `error` color on errors (`0.74f` multiplier, `16sp` floor when compact). `result_container` uses `.heightIn(min = ...)` so wrapped text never clips at high font scales.
 - **Accessibility Keycap Safety (`CalculatorKeypad.kt`):** `keyScaleFactor = if (fontScale > 1.3f) 1.3f / fontScale else 1f` prevents label clipping on `360dp` displays at 200% OS font scaling.
 
 ---
@@ -77,7 +77,8 @@ Recall bundles **Outfit** (`res/font/outfit.ttf`) and **Inter** (`res/font/inter
 - `medium`: `18.dp` (`HistoryEntryCard`)
 - `large`: `28.dp` (`CalculatorDisplay` surface, History panel surface, onboarding welcome card)
 - `extraLarge`: `32.dp`
-- **Keypad Keys:** `26.dp` corner radius (`20.dp` compact); **Memory Keys & Chips:** `CircleShape` (`999.dp`).
+- **All Keypad Keys:** Unified adaptive squircle corner radius (`min(keyWidth, rowKeyHeight) * 0.30f`, clamped `14.dp..28.dp`) with **zero drop shadow / zero elevation**, crisp **1px** outer hairline borders, and a subtle **1px** top-edge inner highlight that disappears on press. Memory keys (`mc`, `m+`, `m−`, `mr`) scale to **95%** of the main keycap width, height, and corner radius, centered inside equal-height grid slots.
+- **Memory Indicator Chip (`m = ...`):** Flat, dot-free `CircleShape` tonal pill (`shadowElevation = 0.dp`, `tonalElevation = 0.dp`, crisp `1px` hairline border).
 - **One-Handed Frame:** Interpolates corner radius `0.dp → 36.dp` (`FRAME_MAX_CORNER`), elevation `0.dp → 10.dp`, with `8.dp` (`FRAME_OUTER_MARGIN`) screen margin.
 
 ### Layout Proportions & Breakpoints
@@ -88,8 +89,8 @@ Recall bundles **Outfit** (`res/font/outfit.ttf`) and **Inter** (`res/font/inter
 
 ## 5. Component Guidelines
 
-- **`CalcKeyButton` & `PillKey` (`CalculatorKeypad.kt`):** Keep signatures limited to primitive state flags + stable lambdas so expression edits do not recompose the keypad. Keys animate scale on press (`0.94f` for grid keys, `0.93f` for memory pills).
-- **`CalculatorDisplay` (`CalculatorDisplay.kt`):** Maintains a `1.dp` border (`outlineVariant` at `35%` alpha), horizontal `rememberScrollState()` auto-scrolling to end on expression updates, `LiveRegionMode.Polite` on `result_container`, and a long-press Copy/Paste menu.
+- **`CalcKeyButton` (`CalculatorKeypad.kt`):** Single unified flat composable for all 24 keys (`mc`, `m+`, `m−`, `mr`, digits, operators, `( )`/`+/−`, `%`, `AC`/`C`, `⌫`, `=`). Zero `shadowElevation` and zero `tonalElevation`; tactile feel comes from theme-adapted **1px** outer hairline borders, a subtle **1px** Braun-style top-edge inner highlight (suppressed while pressed), tonal surface separation against the keypad canvas, instant pressed fill shifts (`8%` darker on light fills, `12%–14%` brighter on dark fills), a fast `0.96×` scale-down (`65ms` press / `90ms` release), and immediate touch-down haptics/sound via `PressInteraction.Press`. All visible labels share a large proportionate `OutfitFontFamily` scale anchored to `min(rowKeyHeight * 0.44f, keyWidth * 0.42f)` (clamped `24..32sp` compact / `28..36sp` standard; `0.86×` for 2-char labels like `AC`/`00`/`mc`/`+/−`, `0.84×` for `( )`). Memory keys stay visually static at **95%** size with no dots; `0` carries a bottom-right decimal separator legend (`0.68f` alpha) for long-press decimal entry; Row 1 Column 2 renders `( )` by default or `+/−` via Settings; `key_clear` displays `AC` when the calculation area is empty and `C` otherwise.
+- **`CalculatorDisplay` (`CalculatorDisplay.kt`):** Maintains a `1.dp` border (`outlineVariant` at `35%` alpha), flat dot-free `memory_indicator_chip` (`shadowElevation = 0.dp`, `1px` hairline border), horizontal `rememberScrollState()` auto-scrolling to end on expression updates, `LiveRegionMode.Polite` on `result_container`, `heightIn(min = ...)` font-scale safety, density-scaled drag thresholds (`48.dp` / `40.dp`), and a long-press Copy/Paste menu.
 - **`OneHandedContainer` (`OneHandedContainer.kt`):** Renders a three-pass outer perimeter glow behind the GPU-scaled frame (`drawBehind` on the parent `BoxWithConstraints`) and an inner rim stroke (`drawWithContent`), keeping child layout constraints completely constant.
 - **`HistoryEntryCard` (`HistoryScreen.kt`):** Uses `animateContentSize()`, displays formatted expressions right-aligned above `= <result>`, and exposes a `MoreVert` overflow menu (`Copy all`, `Copy result only`, `Share`, `Delete`).
 - **`SettingsScreen` (`SettingsScreen.kt`):** Constrains content width with `Modifier.widthIn(max = 640.dp)` centered horizontally, groups rows inside `22.dp` tonal cards (`64.dp` min row height), and accepts `applyWindowInsets = false` when hosted inside the root `Scaffold` / `OneHandedContainer`.

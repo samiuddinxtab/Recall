@@ -114,6 +114,7 @@ fun OneHandedContainer(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
+    val tactile = LocalTactileFeedback.current
     val isRightAligned = side == OneHandedSide.RIGHT
     val clampedTargetScale = AppSettings.clampOneHandedScale(scale)
 
@@ -192,6 +193,7 @@ fun OneHandedContainer(
 
     val currentIsRightAligned by rememberUpdatedState(isRightAligned)
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val currentTactile by rememberUpdatedState(tactile)
     val currentOnScaleChange by rememberUpdatedState(onScaleChange)
     val currentClampedTargetScale by rememberUpdatedState(clampedTargetScale)
 
@@ -370,15 +372,22 @@ fun OneHandedContainer(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
                     border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        (1f / density.density).dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
                     ),
-                    shadowElevation = 2.dp
+                    shadowElevation = 0.dp
                 ) {
                     IconButton(
                         enabled = chevronAlpha > 0.25f,
                         onClick = {
-                            if (hapticsEnabled) {
+                            val controller = currentTactile
+                            if (controller != null) {
+                                controller.performHaptic(
+                                    enabled = currentHapticsEnabled,
+                                    effect = TactileEffect.TICK,
+                                    fallbackView = view
+                                )
+                            } else if (currentHapticsEnabled) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             }
                             onToggleSide()
@@ -565,7 +574,14 @@ fun OneHandedContainer(
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
-                                if (currentHapticsEnabled) {
+                                val controller = currentTactile
+                                if (controller != null) {
+                                    controller.performHaptic(
+                                        enabled = currentHapticsEnabled,
+                                        effect = TactileEffect.TICK,
+                                        fallbackView = view
+                                    )
+                                } else if (currentHapticsEnabled) {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 }
                                 currentOnScaleChange(AppSettings.DEFAULT_ONE_HANDED_SCALE)
@@ -583,7 +599,14 @@ fun OneHandedContainer(
                                 dragScale = dragStartScale
                                 isResizing = true
                                 hitBound = false
-                                if (currentHapticsEnabled) {
+                                val controller = currentTactile
+                                if (controller != null) {
+                                    controller.performHaptic(
+                                        enabled = currentHapticsEnabled,
+                                        effect = TactileEffect.TICK,
+                                        fallbackView = view
+                                    )
+                                } else if (currentHapticsEnabled) {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 }
                             },
@@ -602,7 +625,14 @@ fun OneHandedContainer(
                                 val atBound = rawNext <= AppSettings.MIN_ONE_HANDED_SCALE ||
                                     rawNext >= AppSettings.MAX_ONE_HANDED_SCALE
                                 if (atBound && !hitBound) {
-                                    if (currentHapticsEnabled) {
+                                    val controller = currentTactile
+                                    if (controller != null) {
+                                        controller.performHaptic(
+                                            enabled = currentHapticsEnabled,
+                                            effect = TactileEffect.BOUNDARY,
+                                            fallbackView = view
+                                        )
+                                    } else if (currentHapticsEnabled) {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     }
                                     hitBound = true
@@ -689,6 +719,7 @@ private fun ExitFullScreenPill(
     onExit: () -> Unit
 ) {
     val view = LocalView.current
+    val tactile = LocalTactileFeedback.current
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -700,7 +731,13 @@ private fun ExitFullScreenPill(
             .heightIn(min = 48.dp)
             .testTag("one_handed_exit_button")
             .clickable(role = Role.Button) {
-                if (hapticsEnabled) {
+                if (tactile != null) {
+                    tactile.performHaptic(
+                        enabled = hapticsEnabled,
+                        effect = TactileEffect.TICK,
+                        fallbackView = view
+                    )
+                } else if (hapticsEnabled) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 onExit()

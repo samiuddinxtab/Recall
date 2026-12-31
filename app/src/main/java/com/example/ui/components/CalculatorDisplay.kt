@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -116,12 +117,18 @@ fun CalculatorDisplay(
 ) {
     val keyColors = LocalCalculatorKeyColors.current
     val view = LocalView.current
+    val density = LocalDensity.current
+    val tactile = LocalTactileFeedback.current
     var showContextMenu by remember { mutableStateOf(false) }
     val exprScrollState = rememberScrollState()
 
     val currentOnSwipeDelete by rememberUpdatedState(onSwipeDelete)
     val currentOnSwipeDownOpenHistory by rememberUpdatedState(onSwipeDownOpenHistory)
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val currentTactile by rememberUpdatedState(tactile)
+
+    val swipeDownThresholdPx = with(density) { SWIPE_DOWN_HISTORY_THRESHOLD.toPx() }
+    val swipeDeleteThresholdPx = with(density) { SWIPE_DELETE_THRESHOLD.toPx() }
 
     val errorMessage = when (error) {
         CalculationError.DIVIDE_BY_ZERO -> stringResource(R.string.error_divide_by_zero)
@@ -140,14 +147,14 @@ fun CalculatorDisplay(
         modifier = modifier
             .fillMaxWidth()
             .testTag("calculator_display_surface")
-            .pointerInput(showHistoryDragHandle) {
+            .pointerInput(showHistoryDragHandle, swipeDownThresholdPx) {
                 if (showHistoryDragHandle) {
                     var verticalDragAccum = 0f
                     detectVerticalDragGestures(
                         onDragStart = { verticalDragAccum = 0f },
                         onVerticalDrag = { _, dragAmount ->
                             verticalDragAccum += dragAmount
-                            if (verticalDragAccum > 90f) {
+                            if (verticalDragAccum > swipeDownThresholdPx) {
                                 verticalDragAccum = -1000f
                                 currentOnSwipeDownOpenHistory()
                             }
@@ -186,7 +193,9 @@ fun CalculatorDisplay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         androidx.compose.animation.AnimatedVisibility(
@@ -202,9 +211,11 @@ fun CalculatorDisplay(
                                 color = keyColors.memoryChipContainer,
                                 shape = CircleShape,
                                 border = BorderStroke(
-                                    1.dp,
-                                    keyColors.memoryChipContent.copy(alpha = 0.18f)
+                                    width = (1f / androidx.compose.ui.platform.LocalDensity.current.density).dp,
+                                    color = keyColors.memoryChipContent.copy(alpha = 0.22f)
                                 ),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(CircleShape)
@@ -212,14 +223,28 @@ fun CalculatorDisplay(
                                         role = Role.Button,
                                         onClickLabel = stringResource(R.string.cd_memory_recall),
                                         onClick = {
-                                            if (currentHapticsEnabled) {
+                                            val controller = currentTactile
+                                            if (controller != null) {
+                                                controller.performHaptic(
+                                                    enabled = currentHapticsEnabled,
+                                                    effect = TactileEffect.TICK,
+                                                    fallbackView = view
+                                                )
+                                            } else if (currentHapticsEnabled) {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                             }
                                             onMemoryRecall()
                                         },
                                         onLongClickLabel = stringResource(R.string.cd_memory_clear),
                                         onLongClick = {
-                                            if (currentHapticsEnabled) {
+                                            val controller = currentTactile
+                                            if (controller != null) {
+                                                controller.performHaptic(
+                                                    enabled = currentHapticsEnabled,
+                                                    effect = TactileEffect.HEAVY_CLICK,
+                                                    fallbackView = view
+                                                )
+                                            } else if (currentHapticsEnabled) {
                                                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                             }
                                             onMemoryClear()
@@ -228,17 +253,21 @@ fun CalculatorDisplay(
                                     .testTag("memory_indicator_chip")
                                     .semantics { contentDescription = memoryDesc }
                             ) {
-                                Text(
-                                    text = stringResource(R.string.memory_indicator_format, formattedMemory),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = TabularFeatures
-                                    ),
-                                    color = keyColors.memoryChipContent,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.memory_indicator_format, formattedMemory),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = TabularFeatures
+                                        ),
+                                        color = keyColors.memoryChipContent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -285,26 +314,33 @@ fun CalculatorDisplay(
                 val deleteHint = stringResource(R.string.cd_swipe_to_delete_hint)
                 val exprWithHintCd = stringResource(R.string.cd_display_expression_with_hint, exprCd, deleteHint)
 
+                val canSwipeDelete = exprScrollState.maxValue == 0
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(end = 12.dp)
                         .testTag("expression_container")
-                        .pointerInput(Unit) {
-                            var horizontalDragAccum = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { horizontalDragAccum = 0f },
-                                onHorizontalDrag = { _, dragAmount ->
-                                    horizontalDragAccum += dragAmount
-                                },
-                                onDragEnd = {
-                                    if (abs(horizontalDragAccum) > 72f) {
-                                        currentOnSwipeDelete()
-                                    }
-                                    horizontalDragAccum = 0f
+                        .then(
+                            if (canSwipeDelete) {
+                                Modifier.pointerInput(swipeDeleteThresholdPx) {
+                                    var horizontalDragAccum = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { horizontalDragAccum = 0f },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            horizontalDragAccum += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            if (abs(horizontalDragAccum) > swipeDeleteThresholdPx) {
+                                                currentOnSwipeDelete()
+                                            }
+                                            horizontalDragAccum = 0f
+                                        }
+                                    )
                                 }
-                            )
-                        }
+                            } else {
+                                Modifier
+                            }
+                        )
                         .semantics {
                             contentDescription = exprWithHintCd
                         },
@@ -385,7 +421,7 @@ fun CalculatorDisplay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(end = if (isCompact) 8.dp else 12.dp)
-                        .height(if (isCompact) 42.dp else 58.dp)
+                        .heightIn(min = if (isCompact) 42.dp else 58.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .then(
                             if (primaryResultText.isNotEmpty() && !isErrorState) {
@@ -394,7 +430,14 @@ fun CalculatorDisplay(
                                     indication = ripple(bounded = true),
                                     onClickLabel = stringResource(R.string.hint_tap_to_copy),
                                     onClick = {
-                                        if (currentHapticsEnabled) {
+                                        val controller = currentTactile
+                                        if (controller != null) {
+                                            controller.performHaptic(
+                                                enabled = currentHapticsEnabled,
+                                                effect = TactileEffect.TICK,
+                                                fallbackView = view
+                                            )
+                                        } else if (currentHapticsEnabled) {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         }
                                         onResultCopy()
@@ -436,7 +479,7 @@ fun CalculatorDisplay(
                                 color = when {
                                     errShown -> MaterialTheme.colorScheme.error
                                     finalShown -> MaterialTheme.colorScheme.onSurface
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f)
                                 },
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -508,3 +551,6 @@ fun CalculatorDisplay(
         }
     }
 }
+
+private val SWIPE_DOWN_HISTORY_THRESHOLD = 48.dp
+private val SWIPE_DELETE_THRESHOLD = 40.dp

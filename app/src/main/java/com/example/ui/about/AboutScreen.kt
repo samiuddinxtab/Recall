@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,13 +55,16 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -551,8 +555,10 @@ private fun SupportUpiDialog(
     onOpenUpiApp: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val qrBitmap = remember {
-        ExternalIntentHelper.generateUpiQrBitmap().asImageBitmap()
+    val qrBitmap by produceState<ImageBitmap?>(initialValue = null) {
+        value = withContext(Dispatchers.Default) {
+            ExternalIntentHelper.generateUpiQrBitmap().asImageBitmap()
+        }
     }
 
     AlertDialog(
@@ -570,19 +576,41 @@ private fun SupportUpiDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    bitmap = qrBitmap,
-                    contentDescription = stringResource(R.string.cd_upi_qr_code),
-                    modifier = Modifier
-                        .size(196.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(16.dp)
+                val loadedQr = qrBitmap
+                if (loadedQr != null) {
+                    Image(
+                        bitmap = loadedQr,
+                        contentDescription = stringResource(R.string.cd_upi_qr_code),
+                        modifier = Modifier
+                            .size(196.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .testTag("about_upi_qr_image")
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(196.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .testTag("about_upi_qr_loading"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp),
+                            strokeWidth = 3.dp
                         )
-                        .testTag("about_upi_qr_image")
-                )
+                    }
+                }
 
                 Surface(
                     shape = CircleShape,

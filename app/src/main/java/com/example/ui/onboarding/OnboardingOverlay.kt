@@ -90,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.OneHandedSide
 import com.example.domain.ThemeMode
+import com.example.ui.components.LocalTactileFeedback
+import com.example.ui.components.TactileEffect
 import com.example.ui.theme.themeSwatchFor
 import kotlin.math.roundToInt
 
@@ -215,7 +217,15 @@ fun WelcomePersonalizeOverlay(
     onSkip: () -> Unit
 ) {
     val view = LocalView.current
+    val tactile = LocalTactileFeedback.current
     val systemDark = isSystemInDarkTheme()
+    val emitTap: () -> Unit = {
+        if (tactile != null) {
+            tactile.performHaptic(enabled = hapticsEnabled, effect = TactileEffect.TICK, fallbackView = view)
+        } else if (hapticsEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
 
     BackHandler(enabled = visible, onBack = onSkip)
 
@@ -329,9 +339,7 @@ fun WelcomePersonalizeOverlay(
                                         .heightIn(min = 64.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable(role = Role.RadioButton) {
-                                            if (hapticsEnabled) {
-                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                            }
+                                            emitTap()
                                             onSelectTheme(option.mode)
                                         }
                                         .testTag("onboarding_theme_${option.mode.name.lowercase()}")
@@ -387,9 +395,7 @@ fun WelcomePersonalizeOverlay(
                                 selected = selectedHand == OneHandedSide.RIGHT,
                                 tag = "onboarding_hand_right",
                                 onClick = {
-                                    if (hapticsEnabled) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
+                                    emitTap()
                                     onSelectHand(OneHandedSide.RIGHT)
                                 },
                                 modifier = Modifier.weight(1f)
@@ -399,9 +405,7 @@ fun WelcomePersonalizeOverlay(
                                 selected = selectedHand == OneHandedSide.LEFT,
                                 tag = "onboarding_hand_left",
                                 onClick = {
-                                    if (hapticsEnabled) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
+                                    emitTap()
                                     onSelectHand(OneHandedSide.LEFT)
                                 },
                                 modifier = Modifier.weight(1f)
@@ -418,9 +422,7 @@ fun WelcomePersonalizeOverlay(
                     ) {
                         TextButton(
                             onClick = {
-                                if (hapticsEnabled) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
+                                emitTap()
                                 onSkip()
                             },
                             modifier = Modifier
@@ -431,9 +433,7 @@ fun WelcomePersonalizeOverlay(
                         }
                         Button(
                             onClick = {
-                                if (hapticsEnabled) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
+                                emitTap()
                                 onStartTour()
                             },
                             modifier = Modifier
@@ -535,8 +535,16 @@ fun CoachMarkSpotlightOverlay(
     val isLastStep = currentStepIndex >= steps.lastIndex
     val isMultiStep = steps.size > 1
     val view = LocalView.current
+    val tactile = LocalTactileFeedback.current
     val density = LocalDensity.current
     val glowColor = MaterialTheme.colorScheme.primary
+    val emitTap: () -> Unit = {
+        if (tactile != null) {
+            tactile.performHaptic(enabled = hapticsEnabled, effect = TactileEffect.TICK, fallbackView = view)
+        } else if (hapticsEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
 
     var overlayRootOffset by remember { mutableStateOf(Offset.Zero) }
     var tooltipHeightPx by remember { mutableIntStateOf(0) }
@@ -581,9 +589,7 @@ fun CoachMarkSpotlightOverlay(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
-                    if (hapticsEnabled) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
+                    emitTap()
                     onNext()
                 }
             )
@@ -734,9 +740,7 @@ fun CoachMarkSpotlightOverlay(
                         if (activeStep.tryActionLabelRes != null && onTryAction != null) {
                             FilledTonalButton(
                                 onClick = {
-                                    if (hapticsEnabled) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
+                                    emitTap()
                                     onTryAction(activeStep)
                                 },
                                 modifier = Modifier
@@ -762,9 +766,7 @@ fun CoachMarkSpotlightOverlay(
                             if (isMultiStep && !isLastStep) {
                                 TextButton(
                                     onClick = {
-                                        if (hapticsEnabled) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        }
+                                        emitTap()
                                         onSkip()
                                     },
                                     modifier = Modifier
@@ -779,9 +781,7 @@ fun CoachMarkSpotlightOverlay(
 
                             Button(
                                 onClick = {
-                                    if (hapticsEnabled) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
+                                    emitTap()
                                     onNext()
                                 },
                                 modifier = Modifier

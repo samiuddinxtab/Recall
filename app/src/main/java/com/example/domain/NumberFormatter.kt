@@ -427,6 +427,47 @@ object NumberFormatter {
     }
 
     /**
+     * Reformats the grouping and decimal separators of an already-formatted numeric result
+     * string to match [targetStyle] while preserving its recorded decimal digits verbatim.
+     * Leaves scientific notation exponents ungrouped and returns [formattedResult] unchanged
+     * if it cannot be parsed cleanly.
+     */
+    fun reformatResultSeparators(
+        formattedResult: String,
+        targetStyle: SeparatorStyle,
+        locale: Locale = Locale.getDefault()
+    ): String {
+        val trimmed = formattedResult.trim()
+        if (trimmed.isEmpty()) return formattedResult
+        val isNegative = trimmed.startsWith('-') || trimmed.startsWith(CHAR_MINUS)
+        val unsigned = if (isNegative) trimmed.substring(1) else trimmed
+
+        // Preserve scientific notation suffix (e.g. E+23, E-10)
+        val expIdx = unsigned.indexOfFirst { it == 'E' || it == 'e' }
+        val mantissaRaw = if (expIdx >= 0) unsigned.substring(0, expIdx) else unsigned
+        val exponentRaw = if (expIdx >= 0) unsigned.substring(expIdx) else ""
+
+        // Strip spaces used as grouping separators and resolve decimal separator heuristically
+        val compact = mantissaRaw.replace(" ", "").replace("\u00A0", "").replace("\u2009", "")
+        if (compact.isEmpty() || !compact.any { it.isDigit() } || !compact.all { it.isDigit() || it == '.' || it == ',' }) {
+            return formattedResult
+        }
+
+        val localeDecimal = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+        val canonicalMantissa = normalizeNumberToken(compact, localeDecimal)
+        if (canonicalMantissa.isEmpty()) return formattedResult
+
+        val targetSymbols = resolveSymbols(targetStyle, locale)
+        val formattedMantissa = formatNumberString(
+            if (isNegative) "$CHAR_MINUS$canonicalMantissa" else canonicalMantissa,
+            targetSymbols
+        )
+        if (exponentRaw.isEmpty()) return formattedMantissa
+        val normalizedExp = exponentRaw.uppercase(Locale.ROOT).replace(CHAR_MINUS, '-')
+        return "$formattedMantissa$normalizedExp"
+    }
+
+    /**
      * Helper to convert a percentage number into a decimal factor (x / 100).
      */
     fun toPercentFactor(value: BigDecimal, mathContext: MathContext): BigDecimal {

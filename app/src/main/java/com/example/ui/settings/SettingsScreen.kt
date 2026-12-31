@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.Exposure
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
@@ -58,27 +59,37 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.domain.AppSettings
 import com.example.domain.DecimalPrecision
 import com.example.domain.HistoryAutoDelete
 import com.example.domain.OneHandedSide
+import com.example.domain.SecondaryKeyAction
 import com.example.domain.SeparatorStyle
 import com.example.domain.ThemeMode
 import com.example.ui.CalculatorAction
+import com.example.ui.components.LocalTactileFeedback
+import com.example.ui.components.SoundOutputStatus
+import com.example.ui.components.TactileEffect
 import com.example.ui.theme.ThemeSwatch
 import com.example.ui.theme.themeSwatchFor
 
@@ -104,10 +115,28 @@ fun SettingsScreen(
     var showSeparatorDialog by rememberSaveable { mutableStateOf(false) }
     var showAutoDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showOneHandedSideDialog by rememberSaveable { mutableStateOf(false) }
+    var showSecondaryKeyDialog by rememberSaveable { mutableStateOf(false) }
 
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val dynamicColorAllowed = supportsDynamicColor && !settings.themeMode.isCuratedPalette
     val systemDark = isSystemInDarkTheme()
+    val view = LocalView.current
+    val tactile = LocalTactileFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var soundOutputStatus by remember(tactile, settings.soundEnabled) {
+        mutableStateOf(tactile?.soundStatus() ?: SoundOutputStatus.READY)
+    }
+
+    DisposableEffect(lifecycleOwner, tactile, settings.soundEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                soundOutputStatus = tactile?.soundStatus() ?: SoundOutputStatus.READY
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         modifier = modifier
@@ -208,16 +237,44 @@ fun SettingsScreen(
                         title = stringResource(R.string.setting_haptics),
                         subtitle = stringResource(R.string.setting_haptics_desc),
                         checked = settings.hapticsEnabled,
-                        onCheckedChange = { onAction(CalculatorAction.SetHapticsEnabled(it)) },
+                        onCheckedChange = { enabled ->
+                            onAction(CalculatorAction.SetHapticsEnabled(enabled))
+                            if (enabled) {
+                                tactile?.performHaptic(
+                                    enabled = true,
+                                    effect = TactileEffect.CLICK,
+                                    fallbackView = view
+                                )
+                            }
+                        },
                         tag = "setting_haptics_switch"
                     )
                     SettingsDivider()
+                    val soundSubtitle = if (settings.soundEnabled) {
+                        when (soundOutputStatus) {
+                            SoundOutputStatus.RINGER_SILENT_OR_VIBRATE -> {
+                                "${stringResource(R.string.setting_sound_desc)}\n${stringResource(R.string.setting_sound_hint_ringer_muted)}"
+                            }
+                            SoundOutputStatus.MEDIA_VOLUME_ZERO -> {
+                                "${stringResource(R.string.setting_sound_desc)}\n${stringResource(R.string.setting_sound_hint_volume_zero)}"
+                            }
+                            SoundOutputStatus.READY -> stringResource(R.string.setting_sound_desc)
+                        }
+                    } else {
+                        stringResource(R.string.setting_sound_desc)
+                    }
                     SettingsSwitchRow(
                         icon = Icons.AutoMirrored.Outlined.VolumeUp,
                         title = stringResource(R.string.setting_sound),
-                        subtitle = stringResource(R.string.setting_sound_desc),
+                        subtitle = soundSubtitle,
                         checked = settings.soundEnabled,
-                        onCheckedChange = { onAction(CalculatorAction.SetSoundEnabled(it)) },
+                        onCheckedChange = { enabled ->
+                            onAction(CalculatorAction.SetSoundEnabled(enabled))
+                            if (enabled) {
+                                soundOutputStatus = tactile?.soundStatus() ?: SoundOutputStatus.READY
+                                tactile?.playSound(enabled = true, accent = true)
+                            }
+                        },
                         tag = "setting_sound_switch"
                     )
                 }
@@ -278,6 +335,14 @@ fun SettingsScreen(
                         valueLabel = oneHandedSideLabel(settings.oneHandedSide),
                         onClick = { showOneHandedSideDialog = true },
                         tag = "setting_one_handed_side_row"
+                    )
+                    SettingsDivider()
+                    SettingsChoiceRow(
+                        icon = Icons.Outlined.Exposure,
+                        title = stringResource(R.string.setting_secondary_key),
+                        valueLabel = secondaryKeyLabel(settings.secondaryKeyAction),
+                        onClick = { showSecondaryKeyDialog = true },
+                        tag = "setting_secondary_key_row"
                     )
                 }
 
@@ -376,6 +441,21 @@ fun SettingsScreen(
                 showOneHandedSideDialog = false
             },
             onDismiss = { showOneHandedSideDialog = false }
+        )
+    }
+
+    if (showSecondaryKeyDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.setting_secondary_key),
+            options = SecondaryKeyAction.entries,
+            selected = settings.secondaryKeyAction,
+            labelFor = { secondaryKeyLabel(it) },
+            optionTagFor = { "secondary_key_option_${it.name.lowercase()}" },
+            onSelect = {
+                onAction(CalculatorAction.SetSecondaryKeyAction(it))
+                showSecondaryKeyDialog = false
+            },
+            onDismiss = { showSecondaryKeyDialog = false }
         )
     }
 }
@@ -741,4 +821,10 @@ private fun autoDeleteLabel(policy: HistoryAutoDelete): String = when (policy) {
 private fun oneHandedSideLabel(side: OneHandedSide): String = when (side) {
     OneHandedSide.RIGHT -> stringResource(R.string.one_handed_side_right)
     OneHandedSide.LEFT -> stringResource(R.string.one_handed_side_left)
+}
+
+@Composable
+private fun secondaryKeyLabel(action: SecondaryKeyAction): String = when (action) {
+    SecondaryKeyAction.PARENTHESES -> stringResource(R.string.secondary_key_parentheses)
+    SecondaryKeyAction.PLUS_MINUS -> stringResource(R.string.secondary_key_plus_minus)
 }

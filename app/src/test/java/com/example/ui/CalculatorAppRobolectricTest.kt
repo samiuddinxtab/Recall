@@ -5,13 +5,18 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -26,10 +31,21 @@ import com.example.data.SettingsRepository
 import com.example.domain.AppSettings
 import com.example.domain.CalculatorEngine
 import com.example.domain.DecimalPrecision
+import com.example.domain.HistoryAutoDelete
 import com.example.domain.OneHandedSide
+import com.example.domain.SecondaryKeyAction
+import com.example.domain.SeparatorStyle
 import com.example.domain.ThemeMode
+import com.example.ui.components.CalculatorKeypad
 import com.example.ui.components.ClipboardHelper
 import com.example.ui.components.ExternalIntentHelper
+import com.example.ui.components.LocalTactileFeedback
+import com.example.ui.components.SoundOutputStatus
+import com.example.ui.components.TactileEffect
+import com.example.ui.components.TactileFeedbackBackend
+import com.example.ui.components.TactileFeedbackController
+import com.example.ui.theme.CalculatorTheme
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +94,7 @@ class CalculatorAppRobolectricTest {
         viewModel.onAction(CalculatorAction.SetOneHandedSide(OneHandedSide.RIGHT))
         viewModel.onAction(CalculatorAction.SetOneHandedScale(AppSettings.DEFAULT_ONE_HANDED_SCALE))
         viewModel.onAction(CalculatorAction.SetDecimalPrecision(DecimalPrecision.UP_TO_2))
+        viewModel.onAction(CalculatorAction.SetSecondaryKeyAction(SecondaryKeyAction.PARENTHESES))
         viewModel.onAction(CalculatorAction.SetOnboardingCompleted(true))
         viewModel.onAction(CalculatorAction.SetOneHandedTipSeen(true))
     }
@@ -561,6 +578,9 @@ class CalculatorAppRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("about_upi_dialog").assertIsDisplayed()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("about_upi_qr_image").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("about_upi_qr_image").assertIsDisplayed()
 
         // Verify Open App launches clean static UPI URI (pa, pn, cu without tn)
@@ -655,5 +675,312 @@ class CalculatorAppRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
         assertTrue(viewModel.uiState.value.isOneHandedMode)
+    }
+
+    @Test
+    fun memoryChip_matchesDisplayPrecisionAndSeparators_andRetainsFullInternalPrecision() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Evaluate 1 ÷ 3 and store in memory
+        viewModel.onAction(CalculatorAction.Digit('1'))
+        viewModel.onAction(CalculatorAction.Operator('÷'))
+        viewModel.onAction(CalculatorAction.Digit('3'))
+        viewModel.onAction(CalculatorAction.Equals)
+        viewModel.onAction(CalculatorAction.MemoryAdd)
+        composeTestRule.waitForIdle()
+
+        // Chip formatting must match main calculation display across every precision mode
+        DecimalPrecision.entries.forEach { precision ->
+            viewModel.onAction(CalculatorAction.SetDecimalPrecision(precision))
+            composeTestRule.waitForIdle()
+            val s = viewModel.uiState.value
+            assertEquals(
+                "Memory chip mismatch for precision=$precision",
+                s.displayResult,
+                s.formattedMemory
+            )
+        }
+
+        // Internal BigDecimal precision stays exact even when displayed rounded under WHOLE
+        viewModel.onAction(CalculatorAction.MemoryClear)
+        viewModel.onAction(CalculatorAction.SetDecimalPrecision(DecimalPrecision.WHOLE))
+        repeat(3) {
+            viewModel.onAction(CalculatorAction.ClearAll)
+            viewModel.onAction(CalculatorAction.Digit('1'))
+            viewModel.onAction(CalculatorAction.Operator('÷'))
+            viewModel.onAction(CalculatorAction.Digit('3'))
+            viewModel.onAction(CalculatorAction.Equals)
+            viewModel.onAction(CalculatorAction.MemoryAdd)
+        }
+        composeTestRule.waitForIdle()
+        assertEquals("1", viewModel.uiState.value.formattedMemory)
+
+        // Separator style applies identically to display result and memory chip
+        viewModel.onAction(CalculatorAction.MemoryClear)
+        viewModel.onAction(CalculatorAction.ClearAll)
+        viewModel.onAction(CalculatorAction.SetDecimalPrecision(DecimalPrecision.FIXED_2))
+        viewModel.onAction(CalculatorAction.PasteText("123456.78"))
+        viewModel.onAction(CalculatorAction.Equals)
+        viewModel.onAction(CalculatorAction.MemoryAdd)
+        listOf(
+            SeparatorStyle.INDIAN,
+            SeparatorStyle.COMMA,
+            SeparatorStyle.PERIOD,
+            SeparatorStyle.SPACE,
+            SeparatorStyle.NONE
+        ).forEach { style ->
+            viewModel.onAction(CalculatorAction.SetSeparatorStyle(style))
+            composeTestRule.waitForIdle()
+            val s = viewModel.uiState.value
+            assertEquals(
+                "Memory chip separator mismatch for style=$style",
+                s.displayResult,
+                s.formattedMemory
+            )
+        }
+    }
+
+    @Test
+    fun memoryIndicatorChip_hasNoDotsAndShowsCleanlyWhenNonZero() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, composeTestRule.onAllNodesWithTag("key_mr_active_dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("memory_indicator_dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("memory_indicator_chip", useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        composeTestRule.onNodeWithTag("key_9").performClick()
+        composeTestRule.onNodeWithTag("key_m_plus").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("memory_indicator_chip").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("key_mr_active_dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("memory_indicator_dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        composeTestRule.onNodeWithTag("key_mc").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, composeTestRule.onAllNodesWithTag("memory_indicator_chip", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("key_mr_active_dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("memory_indicator_dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun settings_optimisticTogglesAndLocaleSync_applyImmediately() {
+        viewModel.onAction(CalculatorAction.SetHapticsEnabled(false))
+        viewModel.onAction(CalculatorAction.SetSoundEnabled(true))
+        viewModel.onAction(CalculatorAction.SetDynamicColor(true))
+        viewModel.onAction(CalculatorAction.SetKeepScreenOn(true))
+        viewModel.onAction(CalculatorAction.SetHistoryEnabled(false))
+        viewModel.onAction(CalculatorAction.SetHistoryAutoDelete(HistoryAutoDelete.DAYS_7))
+        viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.LOCALE))
+
+        val settings = viewModel.uiState.value.settings
+        assertFalse(settings.hapticsEnabled)
+        assertTrue(settings.soundEnabled)
+        assertTrue(settings.dynamicColor)
+        assertTrue(settings.keepScreenOn)
+        assertFalse(settings.historyEnabled)
+        assertEquals(HistoryAutoDelete.DAYS_7, settings.historyAutoDelete)
+        assertEquals(SeparatorStyle.LOCALE, settings.separatorStyle)
+
+        viewModel.updateLocale(Locale.GERMANY)
+        viewModel.onAction(CalculatorAction.SetDecimalPrecision(DecimalPrecision.FIXED_2))
+        viewModel.onAction(CalculatorAction.PasteText("1234.5"))
+        viewModel.onAction(CalculatorAction.Equals)
+        viewModel.onAction(CalculatorAction.MemoryAdd)
+        assertEquals("1.234,50", viewModel.uiState.value.displayResult)
+        assertEquals("1.234,50", viewModel.uiState.value.formattedMemory)
+    }
+
+    @Test
+    fun aboutScreen_privacyBadgeReflectsVibrationPermission() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("action_open_about").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("about_privacy_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Vibration Only", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun zeroKey_tapEntersZero_longPressEntersDecimalPoint() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, composeTestRule.onAllNodesWithTag("key_decimal").fetchSemanticsNodes().size)
+
+        composeTestRule.onNodeWithTag("key_0").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("0", viewModel.uiState.value.rawExpression)
+
+        composeTestRule.onNodeWithTag("key_0").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        assertEquals("0.", viewModel.uiState.value.rawExpression)
+
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("0.5", viewModel.uiState.value.rawExpression)
+    }
+
+    @Test
+    fun secondaryKey_defaultsToParentheses_andSettingsSwitchesToPlusMinus() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Default slot is smart parentheses ( )
+        composeTestRule.onNodeWithTag("key_parentheses").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("key_plus_minus").fetchSemanticsNodes().size)
+
+        // (2+3)×4 = 20
+        composeTestRule.onNodeWithTag("key_parentheses").performClick()
+        composeTestRule.onNodeWithTag("key_2").performClick()
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        composeTestRule.onNodeWithTag("key_3").performClick()
+        composeTestRule.onNodeWithTag("key_parentheses").performClick()
+        composeTestRule.onNodeWithTag("key_multiply").performClick()
+        composeTestRule.onNodeWithTag("key_4").performClick()
+        composeTestRule.onNodeWithTag("key_equals").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("20", viewModel.uiState.value.displayResult)
+
+        // Switch Extra keypad key to +/− in Settings
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_secondary_key_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("secondary_key_option_plus_minus").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(SecondaryKeyAction.PLUS_MINUS, viewModel.uiState.value.settings.secondaryKeyAction)
+
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("key_plus_minus").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("key_parentheses").fetchSemanticsNodes().size)
+
+        // Negate displayed result: 20 -> −20 -> 20
+        composeTestRule.onNodeWithTag("key_plus_minus").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("−20", viewModel.uiState.value.rawExpression)
+        composeTestRule.onNodeWithTag("key_plus_minus").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("20", viewModel.uiState.value.rawExpression)
+
+        // 5 + (−3) = 2
+        composeTestRule.onNodeWithTag("key_clear").performClick()
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        composeTestRule.onNodeWithTag("key_3").performClick()
+        composeTestRule.onNodeWithTag("key_plus_minus").performClick()
+        composeTestRule.onNodeWithTag("key_equals").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("2", viewModel.uiState.value.displayResult)
+    }
+
+    @Test
+    fun clearKey_showsAcWhenEmptyAndCWhenActiveOrShowingResult() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Empty state -> AC
+        composeTestRule.onNodeWithText("AC").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("key_clear").assertContentDescriptionEquals("all clear")
+
+        // Typing expression -> C
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("C").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("key_clear").assertContentDescriptionEquals("clear")
+
+        // Displaying result -> C
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        composeTestRule.onNodeWithTag("key_3").performClick()
+        composeTestRule.onNodeWithTag("key_equals").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("8", viewModel.uiState.value.displayResult)
+        composeTestRule.onNodeWithText("C").assertIsDisplayed()
+
+        // Clearing returns to AC
+        composeTestRule.onNodeWithTag("key_clear").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("AC").assertIsDisplayed()
+    }
+
+    @Test
+    fun memoryKeys_areScaledTo95PercentOfDigitKeys() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        val digitBounds = composeTestRule.onNodeWithTag("key_5").getUnclippedBoundsInRoot()
+        val digitW = (digitBounds.right - digitBounds.left).value
+        val digitH = (digitBounds.bottom - digitBounds.top).value
+
+        listOf("key_mc", "key_m_plus", "key_m_minus", "key_mr").forEach { tag ->
+            val memBounds = composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            val memW = (memBounds.right - memBounds.left).value
+            val memH = (memBounds.bottom - memBounds.top).value
+            assertEquals("$tag width ratio", 0.95f, memW / digitW, 0.03f)
+            assertEquals("$tag height ratio", 0.95f, memH / digitH, 0.03f)
+        }
+    }
+
+    @Test
+    fun keypadButtons_fireHapticAndSoundOnTouchDownWithoutDoubleFiringOnRelease() {
+        var vibrateCount = 0
+        var soundCount = 0
+        val actions = mutableListOf<CalculatorAction>()
+        val recordingController = TactileFeedbackController(object : TactileFeedbackBackend {
+            override fun hasVibrator(): Boolean = true
+            override fun vibrate(effect: TactileEffect, fallbackView: android.view.View?) {
+                vibrateCount++
+            }
+            override fun playSound(accent: Boolean) {
+                soundCount++
+            }
+            override fun soundStatus(): SoundOutputStatus = SoundOutputStatus.READY
+            override fun release() {}
+        })
+
+        composeTestRule.setContent {
+            CalculatorTheme {
+                CompositionLocalProvider(LocalTactileFeedback provides recordingController) {
+                    CalculatorKeypad(
+                        decimalSeparator = '.',
+                        secondaryKeyAction = SecondaryKeyAction.PARENTHESES,
+                        isCalculationEmpty = true,
+                        showAllClear = true,
+                        hapticsEnabled = true,
+                        soundEnabled = true,
+                        compactHeight = false,
+                        onAction = { actions.add(it) }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Press down WITHOUT releasing yet
+        composeTestRule.onNodeWithTag("key_5").performTouchInput {
+            down(center)
+        }
+        composeTestRule.waitForIdle()
+        assertEquals("Haptic should fire immediately on touch-down", 1, vibrateCount)
+        assertEquals("Sound should fire immediately on touch-down", 1, soundCount)
+        assertTrue("Digit should only commit on release", actions.isEmpty())
+
+        // Release finger
+        composeTestRule.onNodeWithTag("key_5").performTouchInput {
+            up()
+        }
+        composeTestRule.waitForIdle()
+        assertEquals("Haptic must not double-fire on release", 1, vibrateCount)
+        assertEquals("Sound must not double-fire on release", 1, soundCount)
+        assertEquals(listOf(CalculatorAction.Digit('5')), actions)
     }
 }

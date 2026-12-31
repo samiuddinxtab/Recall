@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,8 +62,13 @@ import com.example.domain.NumberFormatter
 import com.example.ui.components.CalculatorDisplay
 import com.example.ui.components.CalculatorKeypad
 import com.example.ui.components.ClipboardHelper
+import com.example.ui.components.HardwareShortcut
+import com.example.ui.components.LocalTactileFeedback
 import com.example.ui.components.OneHandedContainer
+import com.example.ui.components.TactileFeedbackController
 import com.example.ui.components.mapHardwareKeyEvent
+import com.example.ui.components.mapHardwareShortcut
+import java.util.Locale
 import com.example.ui.history.HistoryPanel
 import com.example.ui.onboarding.CalculatorTourSteps
 import com.example.ui.onboarding.CoachMarkSpotlightOverlay
@@ -89,6 +95,11 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboardFocusRequester = remember { FocusRequester() }
+    val tactileController = remember(context) { TactileFeedbackController(context) }
+
+    DisposableEffect(tactileController) {
+        onDispose { tactileController.release() }
+    }
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
@@ -235,6 +246,44 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
         }
     }
 
+    val configuration = LocalConfiguration.current
+    val currentLocale = remember(configuration) {
+        val locales = configuration.locales
+        if (locales.isEmpty) Locale.getDefault() else locales[0]
+    }
+    LaunchedEffect(currentLocale) {
+        viewModel.updateLocale(currentLocale)
+    }
+
+    val copyLabel = stringResource(R.string.app_name)
+    val coroutineScope = rememberCoroutineScope()
+
+    val showSnackbarMessage: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
+        { message ->
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+            }
+        }
+    }
+
+    val handleCopy: (String) -> Unit = remember(context, copyLabel, copiedMsg, showSnackbarMessage) {
+        { text ->
+            if (text.isNotEmpty()) {
+                ClipboardHelper.copyText(context, copyLabel, text)
+                showSnackbarMessage(copiedMsg)
+            }
+        }
+    }
+
+    val handlePaste: () -> Unit = remember(context, onActionStable) {
+        {
+            val text = ClipboardHelper.readText(context).orEmpty()
+            onActionStable(CalculatorAction.PasteText(text))
+        }
+    }
+
+    CompositionLocalProvider(LocalTactileFeedback provides tactileController) {
     CalculatorTheme(
         themeMode = state.settings.themeMode,
         dynamicColor = state.settings.dynamicColor
@@ -247,6 +296,17 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                 .focusable()
                 .onPreviewKeyEvent { keyEvent ->
                     if (showSettings || showAbout || showHistoryView) return@onPreviewKeyEvent false
+                    when (mapHardwareShortcut(keyEvent)) {
+                        HardwareShortcut.COPY -> {
+                            handleCopy(currentRawResult.ifEmpty { currentFormattedExpr })
+                            return@onPreviewKeyEvent true
+                        }
+                        HardwareShortcut.PASTE -> {
+                            handlePaste()
+                            return@onPreviewKeyEvent true
+                        }
+                        null -> Unit
+                    }
                     val action = mapHardwareKeyEvent(keyEvent) ?: return@onPreviewKeyEvent false
                     onActionStable(action)
                     true
@@ -264,38 +324,11 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                     val isCompactHeight = maxHeight < 520.dp
                     val canUseOneHanded = !isTwoPane && maxHeight >= 520.dp
                     LaunchedEffect(canUseOneHanded) { canUseOneHandedSnapshot = canUseOneHanded }
-                    val currentLocale = LocalConfiguration.current.locales[0]
                     val decimalSeparator = remember(state.settings.separatorStyle, currentLocale) {
                         NumberFormatter.resolveSymbols(state.settings.separatorStyle, currentLocale).decimalSeparator
                     }
 
-                    val copyLabel = stringResource(R.string.app_name)
-                    val coroutineScope = rememberCoroutineScope()
 
-                    val showSnackbarMessage: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
-                        { message ->
-                            coroutineScope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
-                            }
-                        }
-                    }
-
-                    val handleCopy: (String) -> Unit = remember(context, copyLabel, copiedMsg, showSnackbarMessage) {
-                        { text ->
-                            if (text.isNotEmpty()) {
-                                ClipboardHelper.copyText(context, copyLabel, text)
-                                showSnackbarMessage(copiedMsg)
-                            }
-                        }
-                    }
-
-                    val handlePaste: () -> Unit = remember(context, onActionStable) {
-                        {
-                            val text = ClipboardHelper.readText(context).orEmpty()
-                            onActionStable(CalculatorAction.PasteText(text))
-                        }
-                    }
 
                     val onOpenSettingsStable: () -> Unit = remember { { showSettings = true } }
                     val onOpenAboutStable: () -> Unit = remember { { showAbout = true } }
@@ -319,8 +352,15 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                     val onClearAllHistoryStable: () -> Unit = remember(onActionStable) {
                         { onActionStable(CalculatorAction.ClearAllHistory) }
                     }
-                    val onCopyResultStable: (HistoryEntry) -> Unit = remember(handleCopy) {
-                        { entry -> handleCopy(entry.result) }
+                    val onCopyResultStable: (HistoryEntry) -> Unit = remember(state.settings.separatorStyle, currentLocale, handleCopy) {
+                        { entry ->
+                            val resultDisplay = NumberFormatter.reformatResultSeparators(
+                                entry.result,
+                                state.settings.separatorStyle,
+                                currentLocale
+                            )
+                            handleCopy(resultDisplay)
+                        }
                     }
                     val onDeleteHistoryStable: (HistoryEntry) -> Unit = remember(onActionStable) {
                         { entry -> onActionStable(CalculatorAction.DeleteHistoryEntry(entry)) }
@@ -332,7 +372,12 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                 state.settings.separatorStyle,
                                 currentLocale
                             )
-                            handleCopy(context.getString(R.string.share_entry_format, exprDisplay, entry.result))
+                            val resultDisplay = NumberFormatter.reformatResultSeparators(
+                                entry.result,
+                                state.settings.separatorStyle,
+                                currentLocale
+                            )
+                            handleCopy(context.getString(R.string.share_entry_format, exprDisplay, resultDisplay))
                         }
                     }
                     val onShareStable: (HistoryEntry) -> Unit = remember(context, state.settings.separatorStyle, currentLocale) {
@@ -342,7 +387,12 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                 state.settings.separatorStyle,
                                 currentLocale
                             )
-                            ClipboardHelper.shareCalculation(context, exprDisplay, entry.result)
+                            val resultDisplay = NumberFormatter.reformatResultSeparators(
+                                entry.result,
+                                state.settings.separatorStyle,
+                                currentLocale
+                            )
+                            ClipboardHelper.shareCalculation(context, exprDisplay, resultDisplay)
                         }
                     }
                     val onExitOneHandedStable: () -> Unit = remember(onActionStable) {
@@ -411,8 +461,9 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
 
                                 CalculatorKeypad(
                                     decimalSeparator = decimalSeparator,
-                                    hasMemory = state.hasMemory,
+                                    secondaryKeyAction = state.settings.secondaryKeyAction,
                                     isCalculationEmpty = false,
+                                    showAllClear = isCalculationEmpty,
                                     hapticsEnabled = state.settings.hapticsEnabled,
                                     soundEnabled = state.settings.soundEnabled,
                                     compactHeight = isCompactHeight,
@@ -576,8 +627,9 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
 
                                             CalculatorKeypad(
                                                 decimalSeparator = decimalSeparator,
-                                                hasMemory = state.hasMemory,
+                                                secondaryKeyAction = state.settings.secondaryKeyAction,
                                                 isCalculationEmpty = isCalculationEmpty && canUseOneHanded,
+                                                showAllClear = isCalculationEmpty,
                                                 hapticsEnabled = state.settings.hapticsEnabled,
                                                 soundEnabled = state.settings.soundEnabled,
                                                 compactHeight = false,
@@ -661,5 +713,6 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                 )
             }
         }
+    }
     }
 }

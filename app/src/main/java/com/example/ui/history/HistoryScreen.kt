@@ -84,8 +84,11 @@ import com.example.domain.NumberFormatter
 import com.example.domain.SeparatorStyle
 import com.example.ui.HistoryDateHeader
 import com.example.ui.HistoryGroup
+import com.example.ui.components.LocalTactileFeedback
+import com.example.ui.components.TactileEffect
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.TabularFeatures
+import java.util.Locale
 
 /**
  * Reusable History view rendered either inside a ModalBottomSheet (compact portrait)
@@ -113,9 +116,11 @@ fun HistoryPanel(
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     val view = LocalView.current
     val density = LocalDensity.current
+    val tactile = LocalTactileFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val currentOnClose by rememberUpdatedState(onClose)
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val currentTactile by rememberUpdatedState(tactile)
 
     val pullUpOffset = remember { Animatable(0f) }
     val dismissThresholdPx = with(density) { SWIPE_DISMISS_THRESHOLD.toPx() }
@@ -124,7 +129,14 @@ fun HistoryPanel(
 
     val triggerDismiss: () -> Unit = remember(view, coroutineScope, pullUpOffset) {
         {
-            if (currentHapticsEnabled) {
+            val controller = currentTactile
+            if (controller != null) {
+                controller.performHaptic(
+                    enabled = currentHapticsEnabled,
+                    effect = TactileEffect.TICK,
+                    fallbackView = view
+                )
+            } else if (currentHapticsEnabled) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             }
             coroutineScope.launch { pullUpOffset.snapTo(0f) }
@@ -184,7 +196,14 @@ fun HistoryPanel(
                     (current > minFlingOffsetPx && available.y < -FLING_DISMISS_VELOCITY)
                 if (shouldDismiss) {
                     pullUpOffset.snapTo(0f)
-                    if (currentHapticsEnabled) {
+                    val controller = currentTactile
+                    if (controller != null) {
+                        controller.performHaptic(
+                            enabled = currentHapticsEnabled,
+                            effect = TactileEffect.TICK,
+                            fallbackView = view
+                        )
+                    } else if (currentHapticsEnabled) {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     }
                     currentOnClose()
@@ -441,9 +460,16 @@ private fun HistoryEntryCard(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val currentLocale = LocalConfiguration.current.locales[0]
+    val configuration = LocalConfiguration.current
+    val currentLocale = remember(configuration) {
+        val locales = configuration.locales
+        if (locales.isEmpty) Locale.getDefault() else locales[0]
+    }
     val displayExpr = remember(entry.expression, separatorStyle, currentLocale) {
         NumberFormatter.formatExpression(entry.expression, separatorStyle, currentLocale)
+    }
+    val displayResult = remember(entry.result, separatorStyle, currentLocale) {
+        NumberFormatter.reformatResultSeparators(entry.result, separatorStyle, currentLocale)
     }
 
     Surface(
@@ -553,7 +579,7 @@ private fun HistoryEntryCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.history_result_format, entry.result),
+                    text = stringResource(R.string.history_result_format, displayResult),
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 24.sp,

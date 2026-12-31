@@ -18,7 +18,8 @@ import java.math.RoundingMode
  * Supported features:
  * - Basic operators: +, −, ×, ÷
  * - Operator precedence: × and ÷ before + and −
- * - Parentheses (for pasted expressions, history, and engine tests) with auto-closing of unmatched '('
+ * - Parentheses (smart toggle key, pasted expressions, and history) with auto-closing of unmatched '('
+ * - Sign toggle (+/−) wrapping trailing operands as (−n or unwrapping (−n) / −n cleanly
  * - Implicit multiplication: e.g. 2(3), (2)(3), 50%(200)
  * - Unary plus/minus: e.g. -(-5) = 5, 5×-3 = -15
  * - Duplicate operator collapsing: e.g. "5++3" -> "5+3"
@@ -292,6 +293,124 @@ class CalculatorEngine {
     }
 
     /**
+     * Smart single-key parentheses toggle:
+     * - Opens '(' when empty, after an operator, or after '('
+     * - Closes ')' when there are unmatched '(' and the previous token is a digit, ')', or '%'
+     * - Inserts implicit '×(' when balanced after a digit, ')', '%', or scientific number
+     * - No-op immediately after a trailing lone decimal point
+     */
+    fun appendParenthesis(expression: String): String {
+        if (expression.length >= MAX_EXPRESSION_LENGTH) return expression
+        if (expression.isEmpty()) return "$CHAR_OPEN_PAREN"
+
+        val last = expression.last()
+        if (last == CHAR_DOT) return expression
+
+        val openCount = unmatchedOpenParentheses(expression)
+        val canCloseOrMultiply = last.isDigit() || last == CHAR_CLOSE_PAREN || last == CHAR_PERCENT ||
+            endsWithScientificNumber(expression)
+
+        if (canCloseOrMultiply) {
+            return if (openCount > 0) {
+                "$expression$CHAR_CLOSE_PAREN"
+            } else if (expression.length + 2 <= MAX_EXPRESSION_LENGTH) {
+                "$expression$CHAR_MULTIPLY$CHAR_OPEN_PAREN"
+            } else {
+                expression
+            }
+        }
+
+        if (isBinaryOperator(last) || last == CHAR_OPEN_PAREN) {
+            return "$expression$CHAR_OPEN_PAREN"
+        }
+
+        return expression
+    }
+
+    /**
+     * Toggles the sign of the current trailing operand cleanly:
+     * - Empty -> '−', '−' -> ''
+     * - Standalone 'n' -> '−n', '−n' -> 'n'
+     * - Trailing operand after operator '5+3' -> '5+(−3', '5+(−3' -> '5+3', '5+(−3)' -> '5+3'
+     * - Operator/open paren '5+' -> '5+(−', '5+(−' -> '5+', '5+(' -> '5+(−'
+     * - Standalone '0' stays '0' (no '−0'); '0.' allows typing negative decimals ('−0.')
+     * - Respects scientific notation (e.g. '1.23E+15' <-> '−1.23E+15')
+     */
+    fun toggleSign(expression: String): String {
+        if (expression.isEmpty()) {
+            return "$CHAR_MINUS"
+        }
+        if (expression == "$CHAR_MINUS") {
+            return ""
+        }
+        if (expression.endsWith("$CHAR_OPEN_PAREN$CHAR_MINUS")) {
+            return expression.dropLast(2)
+        }
+
+        // Unwrap a closed negative literal like "5+(−3)" -> "5+3" or "(−12.5)" -> "12.5"
+        unwrapClosedNegativeParen(expression)?.let { return it }
+
+        val last = expression.last()
+        if (last == CHAR_OPEN_PAREN) {
+            return if (expression.length + 1 <= MAX_EXPRESSION_LENGTH) {
+                "$expression$CHAR_MINUS"
+            } else {
+                expression
+            }
+        }
+        if (isBinaryOperator(last)) {
+            if (last == CHAR_MINUS && expression.length >= 2) {
+                val prev = expression[expression.length - 2]
+                if (prev == CHAR_MULTIPLY || prev == CHAR_DIVIDE) {
+                    return expression.dropLast(1)
+                }
+            }
+            return if (expression.length + 2 <= MAX_EXPRESSION_LENGTH) {
+                "$expression$CHAR_OPEN_PAREN$CHAR_MINUS"
+            } else {
+                expression
+            }
+        }
+
+        if (last == CHAR_CLOSE_PAREN || last == CHAR_PERCENT) {
+            return if (expression.length + 3 <= MAX_EXPRESSION_LENGTH) {
+                "$expression$CHAR_MULTIPLY$CHAR_OPEN_PAREN$CHAR_MINUS"
+            } else {
+                expression
+            }
+        }
+
+        val start = currentNumberSegmentStartWithScientific(expression)
+        val num = expression.substring(start)
+        if (num.isEmpty()) return expression
+        if (num == "0") return expression
+
+        val prefix = expression.substring(0, start)
+        return when {
+            prefix.isEmpty() -> {
+                if (expression.length + 1 <= MAX_EXPRESSION_LENGTH) "$CHAR_MINUS$num" else expression
+            }
+            prefix == "$CHAR_MINUS" -> num
+            prefix.endsWith("$CHAR_OPEN_PAREN$CHAR_MINUS") -> prefix.dropLast(2) + num
+            prefix.endsWith("$CHAR_MINUS") && prefix.length >= 2 &&
+                (prefix[prefix.length - 2] == CHAR_MULTIPLY || prefix[prefix.length - 2] == CHAR_DIVIDE) -> {
+                prefix.dropLast(1) + num
+            }
+            prefix.endsWith("$CHAR_OPEN_PAREN") -> {
+                if (expression.length + 1 <= MAX_EXPRESSION_LENGTH) "$prefix$CHAR_MINUS$num" else expression
+            }
+            isBinaryOperator(prefix.last()) -> {
+                if (expression.length + 2 <= MAX_EXPRESSION_LENGTH) {
+                    "$prefix$CHAR_OPEN_PAREN$CHAR_MINUS$num"
+                } else {
+                    expression
+                }
+            }
+            else -> expression
+        }
+    }
+
+    /**
      * Deletes the last character from the expression.
      */
     fun backspace(expression: String): String {
@@ -472,6 +591,45 @@ class CalculatorEngine {
             start--
         }
         return expression.substring(start)
+    }
+
+    private fun currentNumberSegmentStartWithScientific(expression: String): Int {
+        var idx = expression.length
+        while (idx > 0 && (expression[idx - 1].isDigit() || expression[idx - 1] == CHAR_DOT)) {
+            idx--
+        }
+        // Check whether this digit run is the exponent of a scientific-notation literal (e.g. 1.23E+15)
+        if (idx > 0 && (expression[idx - 1] == CHAR_PLUS || expression[idx - 1] == CHAR_MINUS || expression[idx - 1] == '-')) {
+            val expIdx = idx - 2
+            if (expIdx > 0 && (expression[expIdx] == 'E' || expression[expIdx] == 'e')) {
+                var baseIdx = expIdx
+                while (baseIdx > 0 && (expression[baseIdx - 1].isDigit() || expression[baseIdx - 1] == CHAR_DOT)) {
+                    baseIdx--
+                }
+                if (baseIdx < expIdx) {
+                    return baseIdx
+                }
+            }
+        } else if (idx > 0 && (expression[idx - 1] == 'E' || expression[idx - 1] == 'e')) {
+            var baseIdx = idx - 1
+            while (baseIdx > 0 && (expression[baseIdx - 1].isDigit() || expression[baseIdx - 1] == CHAR_DOT)) {
+                baseIdx--
+            }
+            if (baseIdx < idx - 1) {
+                return baseIdx
+            }
+        }
+        return idx
+    }
+
+    private fun unwrapClosedNegativeParen(expression: String): String? {
+        if (!expression.endsWith(CHAR_CLOSE_PAREN)) return null
+        val openIdx = expression.lastIndexOf(CHAR_OPEN_PAREN)
+        if (openIdx < 0 || openIdx + 2 >= expression.length - 1) return null
+        if (expression[openIdx + 1] != CHAR_MINUS) return null
+        val innerNum = expression.substring(openIdx + 2, expression.length - 1)
+        if (!isSingleNumberLiteral(innerNum)) return null
+        return expression.substring(0, openIdx) + innerNum
     }
 
     private fun endsWithScientificNumber(expression: String): Boolean {

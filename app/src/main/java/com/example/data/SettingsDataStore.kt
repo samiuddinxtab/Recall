@@ -13,6 +13,7 @@ import com.example.domain.AppSettings
 import com.example.domain.DecimalPrecision
 import com.example.domain.HistoryAutoDelete
 import com.example.domain.OneHandedSide
+import com.example.domain.SecondaryKeyAction
 import com.example.domain.SeparatorStyle
 import com.example.domain.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,7 @@ class SettingsRepository(context: Context) {
         val HISTORY_AUTO_DELETE = stringPreferencesKey("history_auto_delete")
         val ONE_HANDED_SIDE = stringPreferencesKey("one_handed_side")
         val ONE_HANDED_SCALE = floatPreferencesKey("one_handed_scale")
+        val SECONDARY_KEY_ACTION = stringPreferencesKey("secondary_key_action")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val HAS_SEEN_ONE_HANDED_TIP = booleanPreferencesKey("has_seen_one_handed_tip")
         val MEMORY_VALUE = stringPreferencesKey("memory_value")
@@ -87,6 +89,7 @@ class SettingsRepository(context: Context) {
             oneHandedScale = AppSettings.clampOneHandedScale(
                 prefs[Keys.ONE_HANDED_SCALE] ?: AppSettings.DEFAULT_ONE_HANDED_SCALE
             ),
+            secondaryKeyAction = prefs[Keys.SECONDARY_KEY_ACTION].toEnumOrDefault(SecondaryKeyAction.PARENTHESES),
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
             hasSeenOneHandedTip = prefs[Keys.HAS_SEEN_ONE_HANDED_TIP] ?: false
         )
@@ -156,6 +159,10 @@ class SettingsRepository(context: Context) {
     suspend fun setOneHandedScale(scale: Float) {
         val clamped = AppSettings.clampOneHandedScale(scale)
         appContext.calculatorDataStore.edit { it[Keys.ONE_HANDED_SCALE] = clamped }
+    }
+
+    suspend fun setSecondaryKeyAction(action: SecondaryKeyAction) {
+        appContext.calculatorDataStore.edit { it[Keys.SECONDARY_KEY_ACTION] = action.name }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {

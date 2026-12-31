@@ -7,6 +7,7 @@ import com.example.domain.DecimalPrecision
 import com.example.domain.HistoryAutoDelete
 import com.example.domain.HistoryEntry
 import com.example.domain.OneHandedSide
+import com.example.domain.SecondaryKeyAction
 import com.example.domain.SeparatorStyle
 import com.example.domain.ThemeMode
 
@@ -67,6 +68,8 @@ sealed interface CalculatorAction {
     data class Digit(val digit: Char) : CalculatorAction
     data object DoubleZero : CalculatorAction
     data object Decimal : CalculatorAction
+    data object Parenthesis : CalculatorAction
+    data object ToggleSign : CalculatorAction
     data class Operator(val symbol: Char) : CalculatorAction
     data object Percent : CalculatorAction
     data object Backspace : CalculatorAction
@@ -95,6 +98,7 @@ sealed interface CalculatorAction {
     data object ToggleOneHandedSide : CalculatorAction
     data class SetOneHandedSide(val side: OneHandedSide) : CalculatorAction
     data class SetOneHandedScale(val scale: Float) : CalculatorAction
+    data class SetSecondaryKeyAction(val action: SecondaryKeyAction) : CalculatorAction
     data class SetOnboardingCompleted(val completed: Boolean) : CalculatorAction
     data class SetOneHandedTipSeen(val seen: Boolean) : CalculatorAction
     data class LoadSampleExpression(val expression: String) : CalculatorAction

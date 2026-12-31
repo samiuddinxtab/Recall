@@ -276,4 +276,94 @@ class CalculatorEngineTest {
         val maxMinusOne = "1".repeat(CalculatorEngine.MAX_EXPRESSION_LENGTH - 2) + "%"
         assertEquals(maxMinusOne, engine.appendDigit(maxMinusOne, '2'))
     }
+
+    @Test
+    fun reformatResultSeparators_alignsSavedResultsWithActiveSeparatorStyle() {
+        assertEquals(
+            "1,23,456.78",
+            NumberFormatter.reformatResultSeparators("123,456.78", SeparatorStyle.INDIAN, Locale.US)
+        )
+        assertEquals(
+            "123.456,78",
+            NumberFormatter.reformatResultSeparators("1,23,456.78", SeparatorStyle.PERIOD, Locale.GERMANY)
+        )
+        assertEquals(
+            "123\u2009456.78",
+            NumberFormatter.reformatResultSeparators("123.456,78", SeparatorStyle.SPACE, Locale.US)
+        )
+        assertEquals(
+            "123456.78",
+            NumberFormatter.reformatResultSeparators("123,456.78", SeparatorStyle.NONE, Locale.US)
+        )
+        assertEquals(
+            "−1,23,456.50",
+            NumberFormatter.reformatResultSeparators("−123456.50", SeparatorStyle.INDIAN, Locale.US)
+        )
+        // Preserves exact trailing decimal zeros from saved precision
+        assertEquals(
+            "12,345.5000",
+            NumberFormatter.reformatResultSeparators("12345.5000", SeparatorStyle.COMMA, Locale.US)
+        )
+        // Preserves scientific notation and swaps decimal marker safely
+        assertEquals(
+            "9,99999999998E+23",
+            NumberFormatter.reformatResultSeparators("9.99999999998E+23", SeparatorStyle.PERIOD, Locale.GERMANY)
+        )
+        // Non-numeric strings pass through untouched
+        assertEquals(
+            "Cannot divide by 0",
+            NumberFormatter.reformatResultSeparators("Cannot divide by 0", SeparatorStyle.INDIAN, Locale.US)
+        )
+    }
+
+    @Test
+    fun appendParenthesis_smartToggleHandlesOpenCloseImplicitMultiplyAndGuards() {
+        assertEquals("(", engine.appendParenthesis(""))
+        assertEquals("(2+3)", engine.appendParenthesis("(2+3"))
+        assertEquals("(2+3)×(", engine.appendParenthesis("(2+3)"))
+        assertEquals("2×(", engine.appendParenthesis("2"))
+        assertEquals("2+(", engine.appendParenthesis("2+"))
+        assertEquals("2+((", engine.appendParenthesis("2+("))
+        assertEquals("50%×(", engine.appendParenthesis("50%"))
+        assertEquals("(50%)", engine.appendParenthesis("(50%"))
+        assertEquals("((2+3))", engine.appendParenthesis("((2+3)"))
+        assertEquals("0.", engine.appendParenthesis("0."))
+
+        assertEquals("20", evalFormatted("(2+3)×4"))
+        assertEquals("14", evalFormatted("2×(3+4"))
+
+        val maxMinusOne = "1".repeat(CalculatorEngine.MAX_EXPRESSION_LENGTH - 1)
+        assertEquals(maxMinusOne, engine.appendParenthesis(maxMinusOne))
+    }
+
+    @Test
+    fun toggleSign_handlesEmptyStandaloneTrailingClosedNegativeAndScientific() {
+        assertEquals("−", engine.toggleSign(""))
+        assertEquals("", engine.toggleSign("−"))
+        assertEquals("0", engine.toggleSign("0"))
+        assertEquals("−0.", engine.toggleSign("0."))
+        assertEquals("0.", engine.toggleSign("−0."))
+        assertEquals("−5", engine.toggleSign("5"))
+        assertEquals("5", engine.toggleSign("−5"))
+        assertEquals("5+(−3", engine.toggleSign("5+3"))
+        assertEquals("5+3", engine.toggleSign("5+(−3"))
+        assertEquals("5+3", engine.toggleSign("5+(−3)"))
+        assertEquals("5+(−", engine.toggleSign("5+"))
+        assertEquals("5+", engine.toggleSign("5+(−"))
+        assertEquals("5+(−", engine.toggleSign("5+("))
+        assertEquals("5×3", engine.toggleSign("5×−3"))
+        assertEquals("5×", engine.toggleSign("5×−"))
+        assertEquals("−1.23E+15", engine.toggleSign("1.23E+15"))
+        assertEquals("1.23E+15", engine.toggleSign("−1.23E+15"))
+        assertEquals("50%×(−", engine.toggleSign("50%"))
+
+        assertEquals("2", evalFormatted("5+(−3"))
+        assertEquals("−27", evalFormatted("5+(−32"))
+        assertEquals("13", evalFormatted("10−(−3"))
+
+        val maxMinusOne = "1".repeat(CalculatorEngine.MAX_EXPRESSION_LENGTH - 1)
+        assertEquals("−$maxMinusOne", engine.toggleSign(maxMinusOne))
+        val maxLen = "1".repeat(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+        assertEquals(maxLen, engine.toggleSign(maxLen))
+    }
 }

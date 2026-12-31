@@ -142,9 +142,9 @@ private val NordicSlateColorScheme = lightColorScheme(
     surfaceContainerHigh = NordicOperatorBg,
     outline = NordicOutline,
     outlineVariant = NordicOutlineVariant,
-    error = NordicClearFg,
-    onError = Color.White,
-    errorContainer = NordicClearBg,
+    error = NordicClearBg,
+    onError = NordicClearFg,
+    errorContainer = Color(0xFFF2D6D3),
     onErrorContainer = Color(0xFF6B201A)
 )
 
@@ -173,10 +173,10 @@ private val ObsidianAmberColorScheme = darkColorScheme(
     surfaceContainerHigh = ObsidianOperatorBg,
     outline = ObsidianOutline,
     outlineVariant = ObsidianOutlineVariant,
-    error = ObsidianClearFg,
+    error = Color(0xFFF87171),
     onError = Color(0xFF450A0A),
-    errorContainer = ObsidianClearBg,
-    onErrorContainer = ObsidianClearFg
+    errorContainer = Color(0xFF3A2022),
+    onErrorContainer = Color(0xFFF87171)
 )
 
 /**
@@ -197,8 +197,6 @@ data class CalculatorKeyColors(
     val utilityContent: Color,
     val memoryContainer: Color,
     val memoryContent: Color,
-    val memoryActiveContainer: Color,
-    val memoryActiveContent: Color,
     val memoryChipContainer: Color,
     val memoryChipContent: Color
 )
@@ -232,14 +230,14 @@ fun themeSwatchFor(mode: ThemeMode, systemDark: Boolean): ThemeSwatch = when (mo
         canvas = DarkBackground,
         digit = DarkDigitBg,
         operator = DarkOperatorBg,
-        clear = DarkClearFg,
+        clear = DarkClearBg,
         equals = DarkPrimary
     )
     ThemeMode.AMOLED -> ThemeSwatch(
         canvas = AmoledBlack,
         digit = AmoledDigitBg,
         operator = AmoledOperatorBg,
-        clear = AmoledClearFg,
+        clear = AmoledClearBg,
         equals = AmoledPrimary
     )
     ThemeMode.BRAUN -> ThemeSwatch(
@@ -260,7 +258,7 @@ fun themeSwatchFor(mode: ThemeMode, systemDark: Boolean): ThemeSwatch = when (mo
         canvas = ObsidianBackground,
         digit = ObsidianDigitBg,
         operator = ObsidianOperatorBg,
-        clear = ObsidianClearFg,
+        clear = ObsidianClearBg,
         equals = ObsidianPrimary
     )
 }
@@ -279,8 +277,6 @@ private val LightKeyColors = CalculatorKeyColors(
     utilityContent = LightUtilityFg,
     memoryContainer = LightMemoryBg,
     memoryContent = LightMemoryFg,
-    memoryActiveContainer = LightMemoryActiveBg,
-    memoryActiveContent = LightMemoryActiveFg,
     memoryChipContainer = LightMemoryChipBg,
     memoryChipContent = LightMemoryChipFg
 )
@@ -299,8 +295,6 @@ private val DarkKeyColors = CalculatorKeyColors(
     utilityContent = DarkUtilityFg,
     memoryContainer = DarkMemoryBg,
     memoryContent = DarkMemoryFg,
-    memoryActiveContainer = DarkMemoryActiveBg,
-    memoryActiveContent = DarkMemoryActiveFg,
     memoryChipContainer = DarkMemoryChipBg,
     memoryChipContent = DarkMemoryChipFg
 )
@@ -319,8 +313,6 @@ private val AmoledKeyColors = CalculatorKeyColors(
     utilityContent = AmoledUtilityFg,
     memoryContainer = AmoledMemoryBg,
     memoryContent = AmoledMemoryFg,
-    memoryActiveContainer = AmoledMemoryActiveBg,
-    memoryActiveContent = AmoledMemoryActiveFg,
     memoryChipContainer = AmoledMemoryChipBg,
     memoryChipContent = AmoledMemoryChipFg
 )
@@ -339,8 +331,6 @@ private val BraunKeyColors = CalculatorKeyColors(
     utilityContent = BraunOperatorFg,
     memoryContainer = BraunMemoryBg,
     memoryContent = BraunMemoryFg,
-    memoryActiveContainer = BraunMemoryActiveBg,
-    memoryActiveContent = BraunMemoryActiveFg,
     memoryChipContainer = BraunMemoryChipBg,
     memoryChipContent = BraunMemoryChipFg
 )
@@ -359,8 +349,6 @@ private val NordicKeyColors = CalculatorKeyColors(
     utilityContent = NordicOperatorFg,
     memoryContainer = NordicMemoryBg,
     memoryContent = NordicMemoryFg,
-    memoryActiveContainer = NordicMemoryActiveBg,
-    memoryActiveContent = NordicMemoryActiveFg,
     memoryChipContainer = NordicMemoryChipBg,
     memoryChipContent = NordicMemoryChipFg
 )
@@ -379,8 +367,6 @@ private val ObsidianKeyColors = CalculatorKeyColors(
     utilityContent = ObsidianOperatorFg,
     memoryContainer = ObsidianMemoryBg,
     memoryContent = ObsidianMemoryFg,
-    memoryActiveContainer = ObsidianMemoryActiveBg,
-    memoryActiveContent = ObsidianMemoryActiveFg,
     memoryChipContainer = ObsidianMemoryChipBg,
     memoryChipContent = ObsidianMemoryChipFg
 )
@@ -458,7 +444,7 @@ fun CalculatorTheme(
                 else -> Color.White
             },
             digitContent = colorScheme.onSurface,
-            operatorContainer = if (useAmoled) colorScheme.secondaryContainer.copy(alpha = 0.68f) else colorScheme.secondaryContainer,
+            operatorContainer = colorScheme.secondaryContainer,
             operatorContent = colorScheme.onSecondaryContainer,
             equalsContainer = colorScheme.primary,
             equalsContent = colorScheme.onPrimary,
@@ -468,8 +454,6 @@ fun CalculatorTheme(
             utilityContent = colorScheme.onSurface,
             memoryContainer = if (useAmoled) AmoledMemoryBg else colorScheme.tertiaryContainer,
             memoryContent = if (useAmoled) AmoledMemoryFg else colorScheme.onTertiaryContainer,
-            memoryActiveContainer = if (useAmoled) AmoledMemoryActiveBg else colorScheme.tertiary,
-            memoryActiveContent = if (useAmoled) AmoledMemoryActiveFg else colorScheme.onTertiary,
             memoryChipContainer = if (useAmoled) AmoledMemoryChipBg else colorScheme.tertiaryContainer,
             memoryChipContent = if (useAmoled) AmoledMemoryChipFg else colorScheme.onTertiaryContainer
         )

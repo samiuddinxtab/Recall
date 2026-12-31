@@ -32,8 +32,12 @@ This guide gives AI coding assistants exact repository context, architectural in
   - Keep `domain/` free of `android.*` imports.
   - Maintain edge-case guards: `isSingleNumberLiteral` filtering in `shouldShowLivePreview`, `expression.length + 2 <= MAX_EXPRESSION_LENGTH` when auto-inserting `×` after `)`/`%`, clearing `lastResultExact = null` on recall/paste/history load, and overriding error states cleanly on paste.
 - **Optimistic DataStore Overrides (`CalculatorViewModel.kt`):**
-  - When updating settings rapidly (theme, one-handed side/scale, onboarding flags), update `currentSettings` immediately and set the typed pending field (`pendingThemeMode`, `pendingOneHandedSide`, `pendingOneHandedScale`, `pendingOnboardingCompleted`, `pendingOneHandedTipSeen`). Clear each field in `observeSettings()` only once `settingsFlow` confirms that exact value.
+  - When updating any mutable setting rapidly (theme, dynamic color, haptics, sound, separator style, keep screen on, history enabled/auto-delete, one-handed side/scale, onboarding flags), update `currentSettings` immediately and set the corresponding typed pending field via `launchSettingsWrite(...)`. Clear each field in `mergeIncomingSettings(...)` only once `settingsFlow` confirms that exact value.
   - Keep `hasModifiedSession = true` before early returns in `handleClearAll()`.
+  - Keep `formattedMemory` formatted with `currentSettings.decimalPrecision` and `effectiveLocale` while keeping `memoryValue` at full 34-digit `BigDecimal` internal precision.
+- **Permissions & Tactile Feedback (`TactileFeedback.kt`):**
+  - Only `android.permission.VIBRATE` (install-time, no runtime prompt) is declared in `AndroidManifest.xml`.
+  - Route keypad/chip/gesture haptics and bundled key sound through `LocalTactileFeedback.current` (`VibratorManager` + `SoundPool` with `USAGE_GAME`, respecting `RINGER_MODE_NORMAL` and `STREAM_MUSIC > 0`) with `View.performHapticFeedback` fallback when null.
 
 ---
 
@@ -56,3 +60,8 @@ This guide gives AI coding assistants exact repository context, architectural in
   - Keep existing `snake_case` `testTag` identifiers intact and document additions in `TESTING.md`.
 - **Onboarding Backdrop Semantics (`OnboardingOverlay.kt`):**
   - Keep the welcome overlay scrim `.clickable(onClick = {})` on a sibling `Box` behind `onboarding_welcome_card` rather than on a parent wrapper so card semantics are never swallowed.
+- **Flat Tactile Keypad & Static Memory Controls (`CalculatorKeypad.kt`, `Color.kt`, `Theme.kt`):**
+  - Render all 24 keypad keys with the single zero-elevation, zero-shadow `CalcKeyButton` composable (`shadowElevation = 0.dp`, `tonalElevation = 0.dp`), adaptive squircle corners, crisp **1px** outer hairline borders, Braun-style **1px** top-edge inner highlight (suppressed on press), `0.96×` scale-down (`65ms` down / `90ms` up) with instant fill shift, and immediate touch-down haptics/sound via `PressInteraction.Press` (with TalkBack fallback).
+  - Keep memory keys (`mc`, `m+`, `m−`, `mr`) visually static, dot-free, and centered at **95%** of all other button dimensions (`MemoryKeyCell`), and keep `memory_indicator_chip` flat, dot-free, and hairline-bordered.
+  - Keep Clear (`AC` / `C`) as a bold Braun-inspired solid signal crimson/terracotta keycap with `#FFFFFF` ink across every theme, decoupled from Nordic/Obsidian `errorContainer` tokens. Pass `showAllClear = isCalculationEmpty` independently of `isCalculationEmpty` (which gates the single-pane double-tap `=` shortcut).
+  - Keep the decimal point integrated into `key_0` (tap = `0`, long-press = decimal separator with bottom-right legend), and render Row 1 Column 2 from `settings.secondaryKeyAction` (`key_parentheses` by default, switchable to `key_plus_minus` in Settings).

@@ -19,6 +19,7 @@ import com.example.domain.HistoryEntry
 import com.example.domain.NumberFormatter
 import com.example.domain.OneHandedSide
 import com.example.domain.RepeatedOperation
+import com.example.domain.SecondaryKeyAction
 import com.example.domain.SeparatorStyle
 import com.example.domain.ThemeMode
 import kotlinx.coroutines.Job
@@ -81,12 +82,21 @@ class CalculatorViewModel(
     private var saveMemoryJob: Job? = null
     private val pendingSettingsJobs = mutableMapOf<String, Job>()
     private var pendingThemeMode: ThemeMode? = null
+    private var pendingDynamicColor: Boolean? = null
+    private var pendingHapticsEnabled: Boolean? = null
+    private var pendingSoundEnabled: Boolean? = null
     private var pendingDecimalPrecision: DecimalPrecision? = null
+    private var pendingSeparatorStyle: SeparatorStyle? = null
+    private var pendingKeepScreenOn: Boolean? = null
+    private var pendingHistoryEnabled: Boolean? = null
+    private var pendingHistoryAutoDelete: HistoryAutoDelete? = null
     private var pendingOneHandedSide: OneHandedSide? = null
     private var pendingOneHandedScale: Float? = null
+    private var pendingSecondaryKeyAction: SecondaryKeyAction? = null
     private var pendingOnboardingCompleted: Boolean? = null
     private var pendingOneHandedTipSeen: Boolean? = null
 
+    private var effectiveLocale: Locale = Locale.getDefault()
     private var cachedHistorySource: List<HistoryEntry>? = null
     private var cachedHistoryDate: LocalDate? = null
     private var cachedHistoryLocale: Locale? = null
@@ -182,6 +192,16 @@ class CalculatorViewModel(
     }
 
     /**
+     * Synchronizes formatting and paste-sanitization locale with the active UI configuration
+     * (supporting Android 13+ per-app languages and runtime locale changes).
+     */
+    fun updateLocale(locale: Locale) {
+        if (effectiveLocale == locale) return
+        effectiveLocale = locale
+        emitState(overrideError = currentError.takeIf { it != CalculationError.NONE })
+    }
+
+    /**
      * Single entry point for all user actions from Compose UI.
      */
     fun onAction(action: CalculatorAction) {
@@ -189,6 +209,8 @@ class CalculatorViewModel(
             is CalculatorAction.Digit -> handleDigit(action.digit)
             CalculatorAction.DoubleZero -> handleDoubleZero()
             CalculatorAction.Decimal -> handleDecimal()
+            CalculatorAction.Parenthesis -> handleParenthesis()
+            CalculatorAction.ToggleSign -> handleToggleSign()
             is CalculatorAction.Operator -> handleOperator(action.symbol)
             CalculatorAction.Percent -> handlePercent()
             CalculatorAction.Backspace -> handleBackspace()
@@ -204,17 +226,14 @@ class CalculatorViewModel(
             is CalculatorAction.UndoDeleteHistoryEntry -> handleUndoDeleteHistoryEntry(action.entry)
             CalculatorAction.ClearAllHistory -> handleClearAllHistory()
             is CalculatorAction.SetThemeMode -> setThemeMode(action.mode)
-            is CalculatorAction.SetDynamicColor -> viewModelScope.launch { settingsRepository.setDynamicColor(action.enabled) }
-            is CalculatorAction.SetHapticsEnabled -> viewModelScope.launch { settingsRepository.setHapticsEnabled(action.enabled) }
-            is CalculatorAction.SetSoundEnabled -> viewModelScope.launch { settingsRepository.setSoundEnabled(action.enabled) }
+            is CalculatorAction.SetDynamicColor -> setDynamicColor(action.enabled)
+            is CalculatorAction.SetHapticsEnabled -> setHapticsEnabled(action.enabled)
+            is CalculatorAction.SetSoundEnabled -> setSoundEnabled(action.enabled)
             is CalculatorAction.SetDecimalPrecision -> setDecimalPrecision(action.precision)
-            is CalculatorAction.SetSeparatorStyle -> viewModelScope.launch { settingsRepository.setSeparatorStyle(action.style) }
-            is CalculatorAction.SetKeepScreenOn -> viewModelScope.launch { settingsRepository.setKeepScreenOn(action.enabled) }
-            is CalculatorAction.SetHistoryEnabled -> viewModelScope.launch { settingsRepository.setHistoryEnabled(action.enabled) }
-            is CalculatorAction.SetHistoryAutoDelete -> viewModelScope.launch {
-                settingsRepository.setHistoryAutoDelete(action.policy)
-                action.policy.days?.let { days -> historyRepository.pruneOlderThanDays(days) }
-            }
+            is CalculatorAction.SetSeparatorStyle -> setSeparatorStyle(action.style)
+            is CalculatorAction.SetKeepScreenOn -> setKeepScreenOn(action.enabled)
+            is CalculatorAction.SetHistoryEnabled -> setHistoryEnabled(action.enabled)
+            is CalculatorAction.SetHistoryAutoDelete -> setHistoryAutoDelete(action.policy)
             CalculatorAction.ToggleOneHandedMode -> setOneHandedMode(!isOneHandedMode)
             is CalculatorAction.SetOneHandedMode -> setOneHandedMode(action.enabled)
             CalculatorAction.ToggleOneHandedSide -> {
@@ -227,6 +246,7 @@ class CalculatorViewModel(
             }
             is CalculatorAction.SetOneHandedSide -> setOneHandedSide(action.side)
             is CalculatorAction.SetOneHandedScale -> setOneHandedScale(action.scale)
+            is CalculatorAction.SetSecondaryKeyAction -> setSecondaryKeyAction(action.action)
             is CalculatorAction.SetOnboardingCompleted -> setOnboardingCompleted(action.completed)
             is CalculatorAction.SetOneHandedTipSeen -> setOneHandedTipSeen(action.seen)
             is CalculatorAction.LoadSampleExpression -> handleLoadSampleExpression(action.expression)
@@ -249,11 +269,60 @@ class CalculatorViewModel(
                 merged = merged.copy(themeMode = target)
             }
         }
+        pendingDynamicColor?.let { target ->
+            if (incoming.dynamicColor == target) {
+                pendingDynamicColor = null
+            } else {
+                merged = merged.copy(dynamicColor = target)
+            }
+        }
+        pendingHapticsEnabled?.let { target ->
+            if (incoming.hapticsEnabled == target) {
+                pendingHapticsEnabled = null
+            } else {
+                merged = merged.copy(hapticsEnabled = target)
+            }
+        }
+        pendingSoundEnabled?.let { target ->
+            if (incoming.soundEnabled == target) {
+                pendingSoundEnabled = null
+            } else {
+                merged = merged.copy(soundEnabled = target)
+            }
+        }
         pendingDecimalPrecision?.let { target ->
             if (incoming.decimalPrecision == target) {
                 pendingDecimalPrecision = null
             } else {
                 merged = merged.copy(decimalPrecision = target)
+            }
+        }
+        pendingSeparatorStyle?.let { target ->
+            if (incoming.separatorStyle == target) {
+                pendingSeparatorStyle = null
+            } else {
+                merged = merged.copy(separatorStyle = target)
+            }
+        }
+        pendingKeepScreenOn?.let { target ->
+            if (incoming.keepScreenOn == target) {
+                pendingKeepScreenOn = null
+            } else {
+                merged = merged.copy(keepScreenOn = target)
+            }
+        }
+        pendingHistoryEnabled?.let { target ->
+            if (incoming.historyEnabled == target) {
+                pendingHistoryEnabled = null
+            } else {
+                merged = merged.copy(historyEnabled = target)
+            }
+        }
+        pendingHistoryAutoDelete?.let { target ->
+            if (incoming.historyAutoDelete == target) {
+                pendingHistoryAutoDelete = null
+            } else {
+                merged = merged.copy(historyAutoDelete = target)
             }
         }
         pendingOneHandedSide?.let { target ->
@@ -268,6 +337,13 @@ class CalculatorViewModel(
                 pendingOneHandedScale = null
             } else {
                 merged = merged.copy(oneHandedScale = target)
+            }
+        }
+        pendingSecondaryKeyAction?.let { target ->
+            if (incoming.secondaryKeyAction == target) {
+                pendingSecondaryKeyAction = null
+            } else {
+                merged = merged.copy(secondaryKeyAction = target)
             }
         }
         pendingOnboardingCompleted?.let { target ->
@@ -294,11 +370,64 @@ class CalculatorViewModel(
         launchSettingsWrite("theme_mode") { settingsRepository.setThemeMode(mode) }
     }
 
+    private fun setDynamicColor(enabled: Boolean) {
+        pendingDynamicColor = enabled
+        currentSettings = currentSettings.copy(dynamicColor = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("dynamic_color") { settingsRepository.setDynamicColor(enabled) }
+    }
+
+    private fun setHapticsEnabled(enabled: Boolean) {
+        pendingHapticsEnabled = enabled
+        currentSettings = currentSettings.copy(hapticsEnabled = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("haptics_enabled") { settingsRepository.setHapticsEnabled(enabled) }
+    }
+
+    private fun setSoundEnabled(enabled: Boolean) {
+        pendingSoundEnabled = enabled
+        currentSettings = currentSettings.copy(soundEnabled = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("sound_enabled") { settingsRepository.setSoundEnabled(enabled) }
+    }
+
     private fun setDecimalPrecision(precision: DecimalPrecision) {
         pendingDecimalPrecision = precision
         currentSettings = currentSettings.copy(decimalPrecision = precision)
-        emitState()
+        emitState(overrideError = currentError.takeIf { it != CalculationError.NONE })
         launchSettingsWrite("decimal_precision") { settingsRepository.setDecimalPrecision(precision) }
+    }
+
+    private fun setSeparatorStyle(style: SeparatorStyle) {
+        pendingSeparatorStyle = style
+        currentSettings = currentSettings.copy(separatorStyle = style)
+        emitState(overrideError = currentError.takeIf { it != CalculationError.NONE })
+        launchSettingsWrite("separator_style") { settingsRepository.setSeparatorStyle(style) }
+    }
+
+    private fun setKeepScreenOn(enabled: Boolean) {
+        pendingKeepScreenOn = enabled
+        currentSettings = currentSettings.copy(keepScreenOn = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("keep_screen_on") { settingsRepository.setKeepScreenOn(enabled) }
+    }
+
+    private fun setHistoryEnabled(enabled: Boolean) {
+        pendingHistoryEnabled = enabled
+        currentSettings = currentSettings.copy(historyEnabled = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("history_enabled") { settingsRepository.setHistoryEnabled(enabled) }
+    }
+
+    private fun setHistoryAutoDelete(policy: HistoryAutoDelete) {
+        pendingHistoryAutoDelete = policy
+        lastPrunedPolicy = policy
+        currentSettings = currentSettings.copy(historyAutoDelete = policy)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("history_auto_delete") {
+            settingsRepository.setHistoryAutoDelete(policy)
+            policy.days?.let { days -> historyRepository.pruneOlderThanDays(days) }
+        }
     }
 
     private fun setOnboardingCompleted(completed: Boolean) {
@@ -340,6 +469,13 @@ class CalculatorViewModel(
         currentSettings = currentSettings.copy(oneHandedScale = clamped)
         _uiState.update { it.copy(settings = currentSettings) }
         launchSettingsWrite("one_handed_scale") { settingsRepository.setOneHandedScale(clamped) }
+    }
+
+    private fun setSecondaryKeyAction(action: SecondaryKeyAction) {
+        pendingSecondaryKeyAction = action
+        currentSettings = currentSettings.copy(secondaryKeyAction = action)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("secondary_key_action") { settingsRepository.setSecondaryKeyAction(action) }
     }
 
     private fun setOneHandedMode(enabled: Boolean) {
@@ -403,6 +539,62 @@ class CalculatorViewModel(
         } else {
             val next = engine.appendDecimal(currentExpression)
             if (next != currentExpression || hadError) {
+                currentExpression = next
+                persistAndEmit()
+            }
+        }
+    }
+
+    private fun handleParenthesis() {
+        val hadError = currentError != CalculationError.NONE
+        hasModifiedSession = true
+        saveErrorState(CalculationError.NONE)
+        if (isResultDisplayed) {
+            currentExpression = "${NumberFormatter.CHAR_OPEN_PAREN}"
+            isResultDisplayed = false
+            lastResultCanonical = ""
+            lastResultExact = null
+            saveRepeatedOpState(null)
+            persistAndEmit()
+        } else {
+            val next = engine.appendParenthesis(currentExpression)
+            if (next != currentExpression || hadError) {
+                currentExpression = next
+                persistAndEmit()
+            }
+        }
+    }
+
+    private fun handleToggleSign() {
+        val hadError = currentError != CalculationError.NONE
+        hasModifiedSession = true
+        saveErrorState(CalculationError.NONE)
+        if (hadError) {
+            currentExpression = "${NumberFormatter.CHAR_MINUS}"
+            isResultDisplayed = false
+            lastResultCanonical = ""
+            lastResultExact = null
+            saveRepeatedOpState(null)
+            persistAndEmit()
+            return
+        }
+        if (isResultDisplayed) {
+            val currentVal = lastResultExact ?: parseBigDecimalSafe(lastResultCanonical) ?: return
+            val negated = NumberFormatter.normalizeZero(currentVal.negate())
+            val canonical = NumberFormatter.toCanonicalString(negated)
+            currentExpression = if (canonical.startsWith('-')) {
+                "${NumberFormatter.CHAR_MINUS}${canonical.drop(1)}"
+            } else {
+                canonical
+            }
+            isResultDisplayed = false
+            lastResultCanonical = ""
+            lastResultExact = null
+            saveRepeatedOpState(null)
+            persistAndEmit()
+        } else {
+            val next = engine.toggleSign(currentExpression)
+            if (next != currentExpression) {
                 currentExpression = next
                 persistAndEmit()
             }
@@ -608,7 +800,7 @@ class CalculatorViewModel(
     }
 
     private fun handlePaste(rawText: String) {
-        val sanitized = NumberFormatter.sanitizePasteInput(rawText)
+        val sanitized = NumberFormatter.sanitizePasteInput(rawText, effectiveLocale)
         if (sanitized.isEmpty()) {
             _feedback.tryEmit(CalculatorFeedback.NothingToPaste)
             return
@@ -739,7 +931,8 @@ class CalculatorViewModel(
     ) {
         val sep = currentSettings.separatorStyle
         val prec = currentSettings.decimalPrecision
-        val formattedExpr = NumberFormatter.formatExpression(currentExpression, sep)
+        val locale = effectiveLocale
+        val formattedExpr = NumberFormatter.formatExpression(currentExpression, sep, locale)
 
         var displayResult = ""
         var livePreview = ""
@@ -750,13 +943,13 @@ class CalculatorViewModel(
             if (isResultDisplayed && lastResultCanonical.isNotEmpty()) {
                 val value = lastResultExact ?: parseBigDecimalSafe(lastResultCanonical)
                 if (value != null) {
-                    displayResult = NumberFormatter.formatResult(value, prec, sep)
+                    displayResult = NumberFormatter.formatResult(value, prec, sep, locale)
                     rawCopy = displayResult
                 }
             } else if (currentExpression.isNotEmpty() && engine.shouldShowLivePreview(currentExpression)) {
                 when (val eval = engine.evaluate(currentExpression)) {
                     is CalculationResult.Success -> {
-                        livePreview = NumberFormatter.formatResult(eval.value, prec, sep)
+                        livePreview = NumberFormatter.formatResult(eval.value, prec, sep, locale)
                         rawCopy = livePreview
                     }
                     is CalculationResult.Error -> {
@@ -773,7 +966,7 @@ class CalculatorViewModel(
 
         val hasMem = memoryValue.compareTo(BigDecimal.ZERO) != 0
         val formattedMem = if (hasMem) {
-            NumberFormatter.formatResult(memoryValue, DecimalPrecision.AUTO, sep)
+            NumberFormatter.formatResult(memoryValue, prec, sep, locale)
         } else {
             ""
         }
@@ -803,14 +996,15 @@ class CalculatorViewModel(
         return NumberFormatter.formatResult(
             value = value,
             precision = currentSettings.decimalPrecision,
-            separatorStyle = currentSettings.separatorStyle
+            separatorStyle = currentSettings.separatorStyle,
+            locale = effectiveLocale
         )
     }
 
     private fun getCachedHistoryGroups(entries: List<HistoryEntry>): List<HistoryGroup> {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        val locale = Locale.getDefault()
+        val locale = effectiveLocale
         if (entries === cachedHistorySource && today == cachedHistoryDate && locale == cachedHistoryLocale) {
             return cachedHistoryGroups
         }

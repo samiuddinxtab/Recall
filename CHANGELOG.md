@@ -7,6 +7,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Dual `0` / Decimal Key & Configurable Extra Key:** Moved the decimal point into the `0` key (single tap enters `0`, long-press enters the active locale decimal separator with a subtle bottom-right legend and `HEAVY_CLICK` feedback). Filled the freed Row 1, Column 2 slot with smart parentheses `( )` by default, plus a persisted **Settings → Extra keypad key** option to switch it to sign toggle `+/−` (`SecondaryKeyAction`), supported across `CalculatorEngine`, `CalculatorViewModel` (with optimistic DataStore override), and hardware keyboards (`(` / `)`).
+- **Dedicated Tactile & Audio Engine (`TactileFeedback.kt`):** Added `VibratorManager`/`VibrationEffect` haptics (`USAGE_HARDWARE_FEEDBACK` on API 33+, `VIBRATE` install-time permission) and bundled low-latency `SoundPool` key-press WAV assets (`USAGE_GAME`) so in-app feedback toggles work even when Android's global touch toggles are off, while politely respecting Silent/Vibrate ringer mode. Settings now plays an immediate confirmation pulse/click when enabled and shows an inline hint when muted or media volume is zero.
+- **Hardware Clipboard Shortcuts:** Added `Ctrl+C` / `Cmd+C` (Copy), `Ctrl+V` / `Cmd+V` (Paste), and `Key.NumPadComma` support.
+- **Expanded Verification Suite (70 Tests):** Added `ThemeContrastTest` (WCAG 2.1 verification across all 6 curated palettes, utility contrast, digit/memory canvas separation, Braun-inspired Clear keycap/swatch checks, and decoupled error container contrast), `TactileAndKeyboardRobolectricTest`, `appendParenthesis`/`toggleSign` engine unit tests, dynamic `AC`/`C`, 95% memory key sizing, touch-down (`onPress`) feedback, dual `0`/decimal & Settings extra-key UI tests, memory precision/separator parity tests, dot-free memory chip regression tests, optimistic settings tests, and `reformatResultSeparators` coverage.
+
+### Changed
+- **Flat Tactile Hairline Keycaps (Zero Elevation):** Removed all drop shadows and tonal elevation from keypad buttons, the `memory_indicator_chip`, and the one-handed side-switch button. Replaced elevation with theme-adapted **1px** outer hairline borders, subtle Braun-style **1px** top-edge inner highlights (suppressed while pressed), lifted tonal surface separation in Dark/AMOLED/Obsidian/Nordic/Braun palettes, instant pressed fill shifts, and a snappy `0.96×` scale-down (`65ms` press / `90ms` release).
+- **Immediate Touch-Down Haptics & Sound:** Moved keypad haptic and sound dispatch from release (`onClick`) to touch-down (`PressInteraction.Press`) with a semantic TalkBack fallback so feedback feels instantaneous with zero double-firing.
+- **Unified Proportionate Key Typography & 95% Memory Keys:** Anchored all keypad labels to a large proportionate `OutfitFontFamily` scale matching the numbers (`0.86×` for 2-character pairs, `0.84×` for `( )`). Kept `mc`, `m+`, `m−`, `mr` visually static and dot-free at **95%** of the size of all other buttons, centered cleanly in equal-height slots.
+- **Dynamic `AC` / `C` Clear Key:** Displays `AC` (*all clear*) when the calculation area is empty (both single-pane and two-pane layouts) and `C` (*clear*) while entering an expression, displaying a result, or showing an error.
+- **Braun-Inspired Clear (`AC` / `C`) Across All Themes:** Adapted Braun's bold solid terracotta/crimson keycap + crisp `#FFFFFF` ink across Light (`#C42D35`), Dark (`#C43B34`), AMOLED (`#B8352F`), Braun (`#BD3B29`), Nordic Slate (`#B64035`), and Obsidian Amber (`#B83E28`), updating theme picker swatches to display solid `clearBg` dots and decoupling Nordic/Obsidian `errorContainer` tokens.
+- **Honest Privacy Badge:** Updated About privacy badge from *Zero Permissions* to *Vibration Only* to reflect `android.permission.VIBRATE` (and aligned `.github/workflows/release.yml` release notes).
+- **Asynchronous QR Generation:** Moved ZXing UPI QR rendering in `AboutScreen` to `produceState` on `Dispatchers.Default` with a themed loading placeholder.
+
+### Fixed
+- **Memory Chip Decimal & Separator Mismatch:** `emitState()` now formats `formattedMemory` with the active `DecimalPrecision` and `effectiveLocale` (synced via `CalculatorViewModel.updateLocale`) while keeping full 34-digit `BigDecimal` internal precision.
+- **History Separator Consistency:** History cards, copy actions, and share payloads now run `NumberFormatter.reformatResultSeparators` so saved results match the active `SeparatorStyle` without mutating recorded digits (and pass non-numeric error strings containing digits untouched).
+- **WCAG 2.1 Contrast Audit Fixes:** Upgraded Clear (`C`) across every theme to solid WCAG AA signal crimson/terracotta (`> 5:1` with white ink), ensured memory keys separate cleanly from both canvas and operators, and raised live preview alpha from `0.72f` to `0.92f`.
+- **Hardware Keyboard `Shift+=` Bug:** Check resolved `utf16CodePoint` before `Key.Equals` so `Shift+=` emits `Operator('+')`.
+- **Display Gesture & Font-Scale Safety:** Switched swipe-down/swipe-delete thresholds from raw pixels to density-scaled `48.dp`/`40.dp`, guarded horizontal swipe-to-delete when long expressions scroll horizontally, and changed `result_container` from fixed `.height(...)` to `.heightIn(min = ...)`.
+- **Optimistic Settings Consistency:** Extended typed pending DataStore overrides to all remaining mutable settings (`dynamicColor`, `hapticsEnabled`, `soundEnabled`, `separatorStyle`, `keepScreenOn`, `historyEnabled`, `historyAutoDelete`).
+
 ---
 
 ## [1.1.0] - 2026-12-28

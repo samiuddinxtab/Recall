@@ -86,7 +86,7 @@ jobs:
           body: |
             ### Recall ${{ steps.package.outputs.tag }}
 
-            - **100% Offline • Zero Permissions • No Ads**
+            - **100% Offline • Vibration Only • No Ads**
             - **Minimum Android:** Android 8.0 (API 26)
             - **License:** MIT
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="app/src/main/res/drawable/ic_calc_expressive.jpg" width="96" height="96" alt="Recall App Icon" style="border-radius: 22px;" />
   <h1>Recall</h1>
-  <p><strong>100% Offline • Zero Permissions • Material You &amp; One-Handed Android Calculator</strong></p>
+  <p><strong>100% Offline • Vibration Permission Only • Material You &amp; One-Handed Android Calculator</strong></p>
 
   <p>
     <a href="https://github.com/samiuddinxtab/Recall/releases/latest">
@@ -13,13 +13,13 @@
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/License-MIT-2D6A4F?style=for-the-badge" alt="MIT License" />
     </a>
-    <img src="https://img.shields.io/badge/Permissions-Zero-1C1C1E?style=for-the-badge" alt="Zero Permissions" />
+    <img src="https://img.shields.io/badge/Permissions-Vibration%20Only-1C1C1E?style=for-the-badge" alt="Vibration Permission Only" />
   </p>
 </div>
 
 ---
 
-**Recall** is a modern, expressive Android calculator built with **100% Jetpack Compose**, **Material Design 3**, and **precision `BigDecimal` math**. Named for its always-visible memory chip, instant history recall, and persistent session state, Recall pairs hardware-inspired typography and curated color palettes with a Samsung One UI–inspired **One-Handed Mode**—with zero ads, zero tracking, and zero Android permissions.
+**Recall** is a modern, expressive Android calculator built with **100% Jetpack Compose**, **Material Design 3**, and **precision `BigDecimal` math**. Named for its always-visible memory chip, instant history recall, and persistent session state, Recall pairs hardware-inspired typography and curated WCAG AA color palettes with a Samsung One UI–inspired **One-Handed Mode**—with zero ads, zero tracking, and only the normal install-time `VIBRATE` permission for crisp tactile feedback.
 
 ---
 
@@ -45,14 +45,15 @@ Keep **Recall** automatically updated directly from GitHub Releases using [Obtai
 ## Key Features
 
 ### Consumer Highlights
-- **100% Offline & Zero Permissions:** Declares zero `<uses-permission>` entries in `AndroidManifest.xml`. All history and settings remain strictly on-device.
+- **100% Offline & Minimal Permission:** Declares only `android.permission.VIBRATE` (install-time, no runtime prompt) for crisp hardware haptics. Zero network, storage, or tracking permissions; all history and settings stay on-device.
 - **Precision Math & Live Preview:** Evaluates expressions dynamically as you type with 34-digit IEEE `decimal128` (`BigDecimal`) internal precision, phone-calculator percentage behavior (`200 + 10% = 220`, `200 × 10% = 20`), repeated `=` chaining, and clear error states (`Can't divide by zero`, `Invalid expression`, `Number is too large`).
 - **One-Handed Reachability Mode:** Double-tap `=` while the display is empty to dock and scale the entire app (including History, Settings, and About) into the bottom-left or bottom-right corner (`58%`–`90%`). Drag the glowing corner grip to resize, double-tap the grip to reset (`76%`), or tap the side chevron to swap hands.
-- **Date-Grouped Calculation History:** Swipe down on the display (or tap the History icon) to browse past calculations grouped by *Today*, *Yesterday*, and date. Swipe up to close, tap any entry to reload it into the editor, delete with an *Undo* snackbar, share/copy entries, or enable 7-day / 30-day auto-pruning.
-- **Always-Visible Memory (`mc`, `m+`, `m−`, `mr`):** Displays a live `m = ...` chip directly in the display card—tap the chip to recall into the expression, or long-press to clear.
-- **Curated Themes & Regional Formatting:** Seven visual themes (*System*, *Light*, *Dark*, *AMOLED Black*, *Braun / Dieter Rams*, *Nordic Slate & Sage*, and *Obsidian & Amber*), Android 12+ *Dynamic Color*, configurable decimal precision (*Auto* to *8 decimals*), and 6 number grouping styles (*Indian `5,24,895.50`*, *Locale*, *Comma*, *Space*, *Period*, *None*).
-- **Adaptive & Keyboard-Ready:** Switches automatically to a split two-pane Calculator + History workspace on tablets, foldables, and wide landscape viewports, and supports physical keyboards and numpads.
-- **Transparent About & Indie Tipping:** Dedicated **About** screen inside Settings displaying the dynamic app version, offline privacy badge, GitHub source/issue links, pre-filled developer email action, MIT & dependency licenses, and a zero-SDK UPI tip button (`upi://pay` with automatic clipboard fallback).
+- **Date-Grouped Calculation History:** Swipe down on the display (or tap the History icon) to browse past calculations grouped by *Today*, *Yesterday*, and date. Swipe up to close, tap any entry to reload it into the editor, delete with an *Undo* snackbar, share/copy entries (automatically aligned to your active separator style), or enable 7-day / 30-day auto-pruning.
+- **Flat Tactile Keypad & Distinct Memory Row (`mc`, `m+`, `m−`, `mr`):** Every button is completely flat with zero drop shadows or elevation, using crisp 1px hairline borders, subtle Braun-style top-edge highlights, tonal surface separation across every theme, a snappy `0.96×` press scale (`65ms`) with an instant color shift, and unified large typography proportionate to the digits. The distinct, static memory keys sit centered at **95%** of the size of all other keys with no indicator dots, and the flat hairline-bordered `m = ...` chip matches the main display's decimal precision and separator style while preserving full 34-digit `BigDecimal` internal precision.
+- **Instant Touch-Down Haptics & Sound:** Dedicated `TactileFeedbackController` uses `VibratorManager`/`VibrationEffect` and bundled low-latency `SoundPool` audio triggered immediately on touch-down (`PressInteraction.Press`) rather than on release, working independently of Android's global touch-feedback toggles while respecting Silent/Vibrate ringer mode.
+- **Curated Themes & Regional Formatting:** Seven visual themes (*System*, *Light*, *Dark*, *AMOLED Black*, *Braun / Dieter Rams*, *Nordic Slate & Sage*, and *Obsidian & Amber*), Android 12+ *Dynamic Color*, 8 configurable decimal precision modes (*Whole*, *Up to 2/3*, *Fixed 2/4/6/8*, *Auto*), and 6 number grouping styles (*Indian `5,24,895.50`*, *Locale*, *Comma*, *Space*, *Period*, *None*).
+- **Adaptive & Keyboard-Ready:** Switches automatically to a split two-pane Calculator + History workspace on tablets, foldables, and wide landscape viewports, and supports physical keyboards, numpads, `Shift+=` (`+`), and `Ctrl+C` / `Ctrl+V`.
+- **Transparent About & Indie Tipping:** Dedicated **About** screen inside Settings displaying the dynamic app version, offline privacy badge, GitHub source/issue links, pre-filled developer email action, MIT & dependency licenses, and an asynchronously generated UPI QR tip dialog (`upi://pay` with automatic clipboard fallback).
 
 ### Tech Stack & Architecture
 - **UI & Motion:** 100% Jetpack Compose + Material Design 3, zero-reflow GPU `graphicsLayer` transforms in `OneHandedContainer`, and bundled local `Outfit` & `Inter` `.ttf` fonts with OpenType tabular figures (`tnum`).
@@ -115,7 +116,9 @@ sha256sum app/build/outputs/apk/release/app-release.apk
 | **Open History** | Swipe down on the display card or tap the History icon |
 | **Close History** | Swipe up on the History header, bottom drag handle, empty state, or list bottom |
 | **Delete Last Character** | Tap `⌫` or swipe left/right across the expression text |
-| **Clear Expression (`C`)** | Tap `C` or long-press `⌫` |
+| **Clear Expression (`AC` / `C`)** | Tap `AC` (shown when empty) / `C` (shown while editing, showing a result, or on error), or long-press `⌫` |
+| **Decimal Point (`.` / `,`)** | Long-press the `0` key (marked with a bottom-right decimal legend) |
+| **Parentheses `( )` / Sign Toggle `+/−`** | Tap Row 1, Column 2 (`( )` by default; switch to `+/−` in **Settings → Extra keypad key**) |
 | **Copy / Paste Expression** | Tap the result line to copy, or long-press the display surface for Copy / Paste |
 | **Memory Recall / Clear** | Tap `mr` or the `m = ...` chip to recall; tap `mc` or long-press the chip to clear |
 | **About & Indie Support** | Open **Settings** and tap the Info icon or **About Recall** row |
@@ -141,7 +144,7 @@ app/src/main/java/com/example/
     ├── CalculatorApp.kt                 # Root Scaffold, adaptive layout, onboarding & snackbars
     ├── CalculatorViewModel.kt           # StateFlow reducer, optimistic settings sync, actions
     ├── CalculatorUiState.kt             # Immutable state, CalculatorAction, CalculatorFeedback
-    ├── components/                      # CalculatorDisplay, CalculatorKeypad, OneHandedContainer, Keyboard, Clipboard
+    ├── components/                      # CalculatorDisplay, CalculatorKeypad, OneHandedContainer, TactileFeedback, Keyboard, Clipboard
     ├── history/HistoryScreen.kt         # Date-grouped history panel & swipe-up dismiss
     ├── settings/SettingsScreen.kt       # Grouped Material 3 preferences & palette swatches
     ├── about/AboutScreen.kt             # App identity, privacy badge, GitHub/email, licenses & UPI tip jar
