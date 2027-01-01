@@ -256,7 +256,7 @@ fun CalculatorDisplay(
                                     Text(
                                         text = stringResource(R.string.memory_indicator_format, formattedMemory),
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Normal,
                                             fontFeatureSettings = TabularFeatures
                                         ),
                                         color = keyColors.memoryChipContent,
@@ -378,7 +378,7 @@ fun CalculatorDisplay(
                         Text(
                             text = exprText,
                             fontFamily = OutfitFontFamily,
-                            fontWeight = if (isResultDisplayed) FontWeight.Normal else FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
                             fontSize = animatedExprSp.sp,
                             lineHeight = (animatedExprSp * 1.12f).sp,
                             color = if (isResultDisplayed) {
@@ -469,7 +469,7 @@ fun CalculatorDisplay(
                             Text(
                                 text = text,
                                 fontFamily = OutfitFontFamily,
-                                fontWeight = if (finalShown) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = FontWeight.Normal,
                                 fontSize = resultFontSize,
                                 lineHeight = (resultFontSize.value * 1.1f).sp,
                                 color = when {

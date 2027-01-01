@@ -144,19 +144,21 @@ fun CalculatorKeypad(
         val squircleCorner = (minKeyDim * 0.30f).coerceIn(14.dp, 28.dp)
         val memorySquircleCorner = squircleCorner * MEMORY_KEY_SCALE
 
-        // Bold, generous typography sized confidently to fill each keycap without clipping.
-        val singleGlyphValue = minOf(rowKeyHeight.value * 0.56f, keyWidth.value * 0.56f)
+        // Regular-weight typography tuned so operators, memory, AC, ( ), and 00 optically match the numbers.
+        val digitValue = minOf(rowKeyHeight.value * 0.56f, keyWidth.value * 0.56f)
             .coerceIn(if (compactHeight) 32f else 40f, if (compactHeight) 40f else 48f)
-        val pairGlyphValue = minOf(rowKeyHeight.value * 0.44f, keyWidth.value * 0.40f)
-            .coerceIn(if (compactHeight) 24f else 30f, if (compactHeight) 31f else 36f)
-        val decimalLegendValue = (singleGlyphValue * 0.84f)
+        val operatorValue = (digitValue * 1.12f)
+            .coerceIn(if (compactHeight) 36f else 45f, if (compactHeight) 44f else 54f)
+        val pairGlyphValue = minOf(rowKeyHeight.value * 0.48f, keyWidth.value * 0.44f)
+            .coerceIn(if (compactHeight) 28f else 36f, if (compactHeight) 36f else 42f)
+        val decimalLegendValue = (digitValue * 0.84f)
             .coerceIn(if (compactHeight) 26f else 34f, if (compactHeight) 34f else 42f)
 
-        val singleGlyphFontSize = (singleGlyphValue * keyScaleFactor).sp
+        val digitFontSize = (digitValue * keyScaleFactor).sp
+        val operatorFontSize = (operatorValue * keyScaleFactor).sp
         val pairGlyphFontSize = (pairGlyphValue * keyScaleFactor).sp
-        val parensFontSize = (pairGlyphValue * keyScaleFactor).sp
         val decimalLegendSize = (decimalLegendValue * keyScaleFactor).sp
-        val backspaceIconSize = (singleGlyphValue * 0.82f).dp
+        val backspaceIconSize = (digitValue * 0.82f).dp
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -225,8 +227,9 @@ fun CalculatorKeypad(
                     tag = "key_clear",
                     containerColor = keyColors.clearContainer,
                     contentColor = keyColors.clearContent,
-                    fontSize = if (showAllClear) pairGlyphFontSize else singleGlyphFontSize,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (showAllClear) pairGlyphFontSize else digitFontSize,
+                    letterSpacing = if (showAllClear) (-1.0).sp else TextUnit.Unspecified,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.ClearAll) },
@@ -240,9 +243,8 @@ fun CalculatorKeypad(
                             tag = "key_parentheses",
                             containerColor = keyColors.utilityContainer,
                             contentColor = keyColors.utilityContent,
-                            fontSize = parensFontSize,
-                            letterSpacing = (-1.5).sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = digitFontSize,
+                            fontWeight = FontWeight.Normal,
                             cornerRadius = squircleCorner,
                             onPressDown = triggerAccentTap,
                             onClick = { onAction(CalculatorAction.Parenthesis) },
@@ -257,8 +259,8 @@ fun CalculatorKeypad(
                             containerColor = keyColors.utilityContainer,
                             contentColor = keyColors.utilityContent,
                             fontSize = pairGlyphFontSize,
-                            letterSpacing = (-0.8).sp,
-                            fontWeight = FontWeight.Medium,
+                            letterSpacing = (-1.4).sp,
+                            fontWeight = FontWeight.Normal,
                             cornerRadius = squircleCorner,
                             onPressDown = triggerAccentTap,
                             onClick = { onAction(CalculatorAction.ToggleSign) },
@@ -272,8 +274,8 @@ fun CalculatorKeypad(
                     tag = "key_percent",
                     containerColor = keyColors.utilityContainer,
                     contentColor = keyColors.utilityContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = operatorFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Percent) },
@@ -285,8 +287,8 @@ fun CalculatorKeypad(
                     tag = "key_divide",
                     containerColor = keyColors.operatorContainer,
                     contentColor = keyColors.operatorContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = operatorFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_DIVIDE)) },
@@ -301,17 +303,17 @@ fun CalculatorKeypad(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                DigitKey('7', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('8', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('9', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('7', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('8', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('9', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
                 CalcKeyButton(
                     label = stringResource(R.string.key_multiply),
                     contentDesc = stringResource(R.string.cd_key_multiply),
                     tag = "key_multiply",
                     containerColor = keyColors.operatorContainer,
                     contentColor = keyColors.operatorContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = operatorFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_MULTIPLY)) },
@@ -326,17 +328,17 @@ fun CalculatorKeypad(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                DigitKey('4', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('5', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('6', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('4', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('5', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('6', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
                 CalcKeyButton(
                     label = stringResource(R.string.key_subtract),
                     contentDesc = stringResource(R.string.cd_key_subtract),
                     tag = "key_subtract",
                     containerColor = keyColors.operatorContainer,
                     contentColor = keyColors.operatorContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = operatorFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_MINUS)) },
@@ -351,17 +353,17 @@ fun CalculatorKeypad(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                DigitKey('1', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('2', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('3', singleGlyphFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('1', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('2', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('3', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
                 CalcKeyButton(
                     label = stringResource(R.string.key_add),
                     contentDesc = stringResource(R.string.cd_key_add),
                     tag = "key_add",
                     containerColor = keyColors.operatorContainer,
                     contentColor = keyColors.operatorContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = operatorFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_PLUS)) },
@@ -382,8 +384,9 @@ fun CalculatorKeypad(
                     tag = "key_00",
                     containerColor = keyColors.digitContainer,
                     contentColor = keyColors.digitContent,
-                    fontSize = pairGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = digitFontSize,
+                    letterSpacing = (-2.0).sp,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerTap,
                     onClick = { onAction(CalculatorAction.DoubleZero) },
@@ -395,8 +398,8 @@ fun CalculatorKeypad(
                     tag = "key_0",
                     containerColor = keyColors.digitContainer,
                     contentColor = keyColors.digitContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = digitFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerTap,
                     onClick = { onAction(CalculatorAction.Digit('0')) },
@@ -410,8 +413,8 @@ fun CalculatorKeypad(
                             Text(
                                 text = "0",
                                 fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = singleGlyphFontSize,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = digitFontSize,
                                 color = keyColors.digitContent,
                                 maxLines = 1,
                                 softWrap = false,
@@ -420,7 +423,7 @@ fun CalculatorKeypad(
                             Text(
                                 text = decimalSeparator.toString(),
                                 fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 fontSize = decimalLegendSize,
                                 lineHeight = decimalLegendSize * 0.72f,
                                 color = keyColors.digitContent.copy(alpha = 0.78f),
@@ -443,8 +446,8 @@ fun CalculatorKeypad(
                     tag = "key_backspace",
                     containerColor = keyColors.digitContainer,
                     contentColor = keyColors.digitContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = digitFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerTap,
                     onClick = { onAction(CalculatorAction.Backspace) },
@@ -473,8 +476,8 @@ fun CalculatorKeypad(
                     tag = "key_equals",
                     containerColor = keyColors.equalsContainer,
                     contentColor = keyColors.equalsContent,
-                    fontSize = singleGlyphFontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = operatorFontSize,
+                    fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
                     onPressDown = triggerAccentTap,
                     onClick = {
@@ -533,7 +536,8 @@ private fun MemoryKeyCell(
             containerColor = keyColors.memoryContainer,
             contentColor = keyColors.memoryContent,
             fontSize = fontSize,
-            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-1.0).sp,
+            fontWeight = FontWeight.Normal,
             cornerRadius = cornerRadius,
             onPressDown = onPressDown,
             onClick = onClick,
@@ -559,7 +563,7 @@ private fun DigitKey(
         containerColor = keyColors.digitContainer,
         contentColor = keyColors.digitContent,
         fontSize = fontSize,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         cornerRadius = cornerRadius,
         onPressDown = onPressDown,
         onClick = { onAction(CalculatorAction.Digit(digit)) },
