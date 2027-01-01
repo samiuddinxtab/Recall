@@ -36,9 +36,10 @@ Keep **Recall** automatically updated directly from GitHub Releases using [Obtai
 
 ## Visual Showcase
 
-| Calculator (Braun Theme) | Curated Themes | About & Support | One-Handed Mode |
+| Calculator (Braun Theme) | History | Settings | Themes & One-Handed Mode |
 | :---: | :---: | :---: | :---: |
-| <img src="screenshots/01-calculator-braun.png" width="200" alt="Recall Calculator Braun Theme" /> | <img src="screenshots/02-themes.png" width="200" alt="Recall Theme Picker" /> | <img src="screenshots/03-about-support.png" width="200" alt="Recall About and Support Screen" /> | <img src="screenshots/04-one-handed-mode.png" width="200" alt="Recall One-Handed Mode" /> |
+| <img src="screenshots/01-calculator-braun.jpg" width="200" alt="Recall Calculator Braun Theme" /> | <img src="screenshots/03-empty history.jpg" width="200" alt="Recall Empty History" /> | <img src="screenshots/05-settings.jpg" width="200" alt="Recall Settings" /> | <img src="screenshots/07-themes.jpg" width="200" alt="Recall Theme Picker" /> |
+| <img src="screenshots/02-calculation.jpg" width="200" alt="Recall Calculation Result" /> | <img src="screenshots/04-history.jpg" width="200" alt="Recall Calculation History" /> | <img src="screenshots/06-settings.jpg" width="200" alt="Recall Settings Display and History" /> | <img src="screenshots/08-one handed mode.jpg" width="200" alt="Recall One-Handed Mode" /> |
 
 ---
 
