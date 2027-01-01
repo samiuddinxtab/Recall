@@ -67,13 +67,14 @@
     <string name="menu_copy_all">Copy all</string>
     <string name="menu_copy_result">Copy result only</string>
     <string name="menu_share">Share</string>
+    <string name="menu_select_all">Select all</string>
     <string name="menu_delete">Delete</string>
     <string name="cd_display_expression">Expression %1$s</string>
     <string name="cd_display_expression_with_hint">%1$s. %2$s</string>
     <string name="cd_display_result">Result %1$s</string>
     <string name="cd_display_empty">0</string>
     <string name="hint_tap_to_copy">Tap result to copy</string>
-    <string name="cd_swipe_to_delete_hint">Swipe left or right to delete last character</string>
+    <string name="cd_swipe_to_delete_hint">Touch and hold numbers to move cursor, select, copy, or share. Swipe down for history.</string>
     <string name="share_chooser_title">Share calculation</string>
     <string name="share_entry_format">%1$s = %2$s</string>
 
@@ -118,6 +119,8 @@
     <string name="theme_nordic_slate_desc">Mist white, eucalyptus, emerald</string>
     <string name="theme_obsidian_amber">Obsidian &amp; Amber</string>
     <string name="theme_obsidian_amber_desc">OLED carbon, steel, warm amber</string>
+    <string name="theme_tactile_keycap">Tactile Keycap</string>
+    <string name="theme_tactile_keycap_desc">3D squircle caps, navy chassis, burnt orange</string>
 
     <string name="setting_dynamic_color">Dynamic color</string>
     <string name="setting_dynamic_color_desc">Match your wallpaper colors (Android 12+)</string>
@@ -131,6 +134,9 @@
     <string name="setting_sound_desc">Play a subtle click when tapping keys</string>
     <string name="setting_sound_hint_ringer_muted">Ringer is muted or on vibrate</string>
     <string name="setting_sound_hint_volume_zero">Media volume is muted</string>
+
+    <string name="setting_memory_pulse">Memory chip pulse</string>
+    <string name="setting_memory_pulse_desc">Subtle highlight when pressing m+, m−, or mr</string>
 
     <string name="setting_precision">Decimal precision</string>
     <string name="precision_whole">Whole numbers (0 decimals)</string>
@@ -177,6 +183,11 @@
     <string name="setting_secondary_key">Extra keypad key</string>
     <string name="secondary_key_parentheses">Parentheses ( )</string>
     <string name="secondary_key_plus_minus">Sign toggle (+/−)</string>
+    <string name="setting_vector_keycap_glyphs">Vector keycap glyphs</string>
+    <string name="setting_vector_keycap_glyphs_desc">Draw custom molded vector symbols on every keycap</string>
+    <string name="setting_vector_keycap_glyphs_inactive">Available in the Tactile Keycap theme</string>
+    <string name="setting_separate_decimal_key">Separate decimal key</string>
+    <string name="setting_separate_decimal_key_desc">Replace 00 and combined 0. with separate 0 and decimal keys</string>
 
     <!-- Onboarding & interactive coach marks -->
     <string name="onboarding_welcome_title">Make it yours</string>
@@ -187,7 +198,9 @@
     <string name="onboarding_hand_left">Left hand</string>
     <string name="onboarding_theme_default">Classic</string>
     <string name="onboarding_theme_braun">Braun</string>
-    <string name="onboarding_theme_nordic">Nordic</string>
+    <string name="onboarding_theme_tactile_keycap">Tactile Keycap</string>
+    <string name="onboarding_theme_nordic">Nordic Slate</string>
+    <string name="onboarding_theme_amoled">AMOLED Black</string>
     <string name="onboarding_theme_obsidian">Obsidian</string>
     <string name="onboarding_start_tour">Start quick tour</string>
     <string name="onboarding_skip">Skip</string>
@@ -197,7 +210,7 @@
     <string name="onboarding_step_progress">Step %1$d of %2$d</string>
 
     <string name="coach_display_title">Quick gestures</string>
-    <string name="coach_display_body">Swipe down here to open history, or swipe sideways to erase the last digit.</string>
+    <string name="coach_display_body">Touch and hold numbers to move the cursor, select any part, and copy or share. Swipe down to open history.</string>
     <string name="coach_memory_title">Smart memory</string>
     <string name="coach_memory_body">Tap m+ or m− to save a running total, then tap the memory chip to recall it.</string>
     <string name="coach_equals_title">Hidden shortcut</string>
@@ -259,6 +272,6 @@
     <string name="about_licenses_mit_heading">Recall — MIT License</string>
     <string name="about_licenses_mit_body">Copyright © 2026 Samiuddin.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to the standard MIT License terms.</string>
     <string name="about_licenses_libraries_heading">Open-Source Libraries &amp; Fonts</string>
-    <string name="about_licenses_libraries_body">• Jetpack Compose &amp; Material 3 (Apache License 2.0)\n• AndroidX Room &amp; DataStore (Apache License 2.0)\n• Kotlin &amp; Kotlin Coroutines (Apache License 2.0)\n• ZXing Core QR Encoder (Apache License 2.0)\n• Outfit &amp; Inter Fonts (SIL Open Font License 1.1)</string>
+    <string name="about_licenses_libraries_body">• Jetpack Compose &amp; Material 3 (Apache License 2.0)\n• AndroidX Room &amp; DataStore (Apache License 2.0)\n• Kotlin &amp; Kotlin Coroutines (Apache License 2.0)\n• ZXing Core QR Encoder (Apache License 2.0)\n• Google Sans Flex Font (SIL Open Font License 1.1)</string>
     <string name="about_footer_made_by">Built with care by Samiuddin • MIT Licensed</string>
 </resources>

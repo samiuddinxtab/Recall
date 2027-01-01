@@ -12,11 +12,15 @@ enum class ThemeMode {
     AMOLED,
     BRAUN,
     NORDIC_SLATE,
-    OBSIDIAN_AMBER;
+    OBSIDIAN_AMBER,
+    TACTILE_KEYCAP;
 
     /** Whether this theme uses a curated fixed palette that should ignore wallpaper dynamic colors. */
     val isCuratedPalette: Boolean
-        get() = this == BRAUN || this == NORDIC_SLATE || this == OBSIDIAN_AMBER
+        get() = this == BRAUN ||
+            this == NORDIC_SLATE ||
+            this == OBSIDIAN_AMBER ||
+            this == TACTILE_KEYCAP
 }
 
 /**
@@ -77,7 +81,7 @@ enum class SecondaryKeyAction {
  * Persisted user preferences.
  */
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.BRAUN,
     val dynamicColor: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val soundEnabled: Boolean = false,
@@ -89,6 +93,9 @@ data class AppSettings(
     val oneHandedSide: OneHandedSide = OneHandedSide.RIGHT,
     val oneHandedScale: Float = DEFAULT_ONE_HANDED_SCALE,
     val secondaryKeyAction: SecondaryKeyAction = SecondaryKeyAction.PARENTHESES,
+    val useVectorKeycapGlyphs: Boolean = true,
+    val separateDecimalKey: Boolean = false,
+    val memoryPulseEnabled: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,
     val hasSeenOneHandedTip: Boolean = false
 ) {

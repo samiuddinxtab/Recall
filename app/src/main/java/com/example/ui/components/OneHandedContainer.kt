@@ -60,8 +60,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -83,7 +87,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.AppSettings
@@ -272,8 +278,7 @@ fun OneHandedContainer(
             )
         }
 
-        // Upper reachability header (adapts cleanly when user resizes window close to 90%)
-        val headerHeightFraction = (1f - effectiveTargetScaleState.value).coerceIn(0.10f, 0.45f)
+        // Upper reachability header (adapts cleanly when user resizes window close to 90% without recomposing parent)
         AnimatedVisibility(
             visible = active,
             enter = fadeIn(tween(durationMillis = 200, delayMillis = 60)),
@@ -281,7 +286,16 @@ fun OneHandedContainer(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(headerHeightFraction)
+                .layout { measurable, constraints ->
+                    val fraction = (1f - effectiveTargetScaleState.value).coerceIn(0.10f, 0.45f)
+                    val targetHeight = (constraints.maxHeight * fraction).toInt().coerceIn(0, constraints.maxHeight)
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = targetHeight, maxHeight = targetHeight)
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isCompactHeader = maxHeight < 118.dp
@@ -342,9 +356,11 @@ fun OneHandedContainer(
 
         // Signature One UI side-gutter chevron to glide between left and right hands.
         // Smoothly fades out when resized near full width so it never crowds or clips.
-        val chevronAlpha = ((0.89f - effectiveTargetScaleState.value) / 0.06f).coerceIn(0f, 1f)
         val showSideChevron by remember(active) {
             derivedStateOf { active && ((0.89f - effectiveTargetScaleState.value) / 0.06f) > 0.05f }
+        }
+        val isChevronEnabled by remember {
+            derivedStateOf { ((0.89f - effectiveTargetScaleState.value) / 0.06f) > 0.25f }
         }
         AnimatedVisibility(
             visible = showSideChevron,
@@ -354,10 +370,27 @@ fun OneHandedContainer(
                 scaleOut(targetScale = 0.88f, animationSpec = tween(durationMillis = 110)),
             modifier = Modifier
                 .align(if (isRightAligned) Alignment.BottomStart else Alignment.BottomEnd)
-                .fillMaxWidth((1f - effectiveTargetScaleState.value).coerceAtLeast(0.11f))
-                .fillMaxHeight(effectiveTargetScaleState.value.coerceIn(AppSettings.MIN_ONE_HANDED_SCALE, AppSettings.MAX_ONE_HANDED_SCALE))
+                .layout { measurable, constraints ->
+                    val scaleVal = effectiveTargetScaleState.value
+                    val widthFraction = (1f - scaleVal).coerceAtLeast(0.11f)
+                    val heightFraction = scaleVal.coerceIn(AppSettings.MIN_ONE_HANDED_SCALE, AppSettings.MAX_ONE_HANDED_SCALE)
+                    val targetWidth = (constraints.maxWidth * widthFraction).toInt().coerceIn(0, constraints.maxWidth)
+                    val targetHeight = (constraints.maxHeight * heightFraction).toInt().coerceIn(0, constraints.maxHeight)
+                    val placeable = measurable.measure(
+                        constraints.copy(
+                            minWidth = targetWidth,
+                            maxWidth = targetWidth,
+                            minHeight = targetHeight,
+                            maxHeight = targetHeight
+                        )
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
                 .padding(bottom = FRAME_OUTER_MARGIN)
                 .graphicsLayer {
+                    val chevronAlpha = ((0.89f - effectiveTargetScaleState.value) / 0.06f).coerceIn(0f, 1f)
                     alpha = chevronAlpha
                     val sc = 0.85f + 0.15f * chevronAlpha
                     scaleX = sc
@@ -374,7 +407,7 @@ fun OneHandedContainer(
                     shadowElevation = 0.dp
                 ) {
                     IconButton(
-                        enabled = chevronAlpha > 0.25f,
+                        enabled = isChevronEnabled,
                         onClick = {
                             val controller = currentTactile
                             if (controller != null) {
@@ -411,6 +444,28 @@ fun OneHandedContainer(
             }
         }
 
+        val frameClipShape = remember(maxCornerPx) {
+            object : Shape {
+                override fun createOutline(
+                    size: Size,
+                    layoutDirection: LayoutDirection,
+                    density: Density
+                ): Outline {
+                    val p = progressState.value.coerceIn(0f, 1f)
+                    val r = maxCornerPx * p
+                    return Outline.Rounded(
+                        RoundRect(
+                            left = 0f,
+                            top = 0f,
+                            right = size.width,
+                            bottom = size.height,
+                            cornerRadius = CornerRadius(r, r)
+                        )
+                    )
+                }
+            }
+        }
+
         // GPU-transformed calculator frame: never re-measures or reflows children during animation
         Box(
             modifier = Modifier
@@ -434,7 +489,7 @@ fun OneHandedContainer(
                     translationY = geom.translationY
 
                     if (p > 0.001f) {
-                        shape = RoundedCornerShape(FRAME_MAX_CORNER * p)
+                        shape = frameClipShape
                         clip = true
                         shadowElevation = maxShadowPx * p
                     } else {

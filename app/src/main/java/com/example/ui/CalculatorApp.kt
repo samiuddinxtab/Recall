@@ -4,8 +4,7 @@ import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -85,10 +84,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Root composable hosting theme, keep-screen-on handling, snackbars, hardware keyboard input,
- * adaptive two-pane layout, shared-element History transition, Samsung One UI–style
+ * adaptive two-pane layout, smooth History transition, Samsung One UI–style
  * one-handed mode, and Settings navigation.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun CalculatorApp(viewModel: CalculatorViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -123,12 +121,7 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
         }
     }
 
-    // Request focus for hardware keyboard events when on the calculator surface
-    LaunchedEffect(showSettings, showAbout, showHistoryView) {
-        if (!showSettings && !showAbout && !showHistoryView) {
-            runCatching { keyboardFocusRequester.requestFocus() }
-        }
-    }
+
 
     // Collect one-shot snackbar feedback events
     val copiedMsg by rememberUpdatedState(stringResource(R.string.snackbar_copied))
@@ -182,6 +175,10 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
 
     val currentRawResult by rememberUpdatedState(state.rawResultForCopy)
     val currentFormattedExpr by rememberUpdatedState(state.formattedExpression)
+    val currentRawExpr by rememberUpdatedState(state.rawExpression)
+    val currentSelStart by rememberUpdatedState(state.expressionSelectionStart)
+    val currentSelEnd by rememberUpdatedState(state.expressionSelectionEnd)
+    val currentSeparatorStyle by rememberUpdatedState(state.settings.separatorStyle)
 
     val showWelcome = state.isSettingsLoaded &&
         !state.settings.hasCompletedOnboarding &&
@@ -189,6 +186,14 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
         !showSettings &&
         !showAbout &&
         !showHistoryView
+
+    // Request root keyboard focus when the main calculator is active so hardware keys work
+    // without focusing BasicTextField (which would otherwise trigger an idle blinking cursor).
+    LaunchedEffect(showSettings, showAbout, showHistoryView, showWelcome, showTour, showOneHandedTip) {
+        if (!showSettings && !showAbout && !showHistoryView && !showWelcome && !showTour && !showOneHandedTip) {
+            runCatching { keyboardFocusRequester.requestFocus() }
+        }
+    }
 
     val activeTourSteps = remember(canUseOneHandedSnapshot) {
         if (canUseOneHandedSnapshot) {
@@ -247,13 +252,15 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
     }
 
     val configuration = LocalConfiguration.current
-    val currentLocale = remember(configuration) {
+    val configLocale = remember(configuration) {
         val locales = configuration.locales
         if (locales.isEmpty) Locale.getDefault() else locales[0]
     }
-    LaunchedEffect(currentLocale) {
-        viewModel.updateLocale(currentLocale)
+    LaunchedEffect(configLocale) {
+        viewModel.updateLocale(configLocale)
     }
+    val currentLocale = state.effectiveLocale
+    val currentLocaleState by rememberUpdatedState(currentLocale)
 
     val copyLabel = stringResource(R.string.app_name)
     val coroutineScope = rememberCoroutineScope()
@@ -295,10 +302,27 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                 .focusRequester(keyboardFocusRequester)
                 .focusable()
                 .onPreviewKeyEvent { keyEvent ->
-                    if (showSettings || showAbout || showHistoryView) return@onPreviewKeyEvent false
+                    if (showSettings || showAbout || showHistoryView || showWelcome || showTour || showOneHandedTip) {
+                        return@onPreviewKeyEvent false
+                    }
                     when (mapHardwareShortcut(keyEvent)) {
                         HardwareShortcut.COPY -> {
-                            handleCopy(currentRawResult.ifEmpty { currentFormattedExpr })
+                            val selectedSlice = if (currentSelStart != currentSelEnd && currentRawExpr.isNotEmpty()) {
+                                val mapping = NumberFormatter.formatExpressionWithMapping(
+                                    currentRawExpr,
+                                    currentSeparatorStyle,
+                                    currentLocaleState
+                                )
+                                val (fStart, fEnd) = mapping.canonicalRangeToFormatted(currentSelStart, currentSelEnd)
+                                if (fStart < fEnd) {
+                                    NumberFormatter.cleanForClipboard(mapping.formatted.substring(fStart, fEnd))
+                                } else {
+                                    null
+                                }
+                            } else {
+                                null
+                            }
+                            handleCopy(selectedSlice ?: currentRawResult.ifEmpty { currentFormattedExpr })
                             return@onPreviewKeyEvent true
                         }
                         HardwareShortcut.PASTE -> {
@@ -330,12 +354,22 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
 
 
 
+                    val canFocusKeyboard by rememberUpdatedState(
+                        !showSettings && !showAbout && !showHistoryView && !showWelcome && !showTour && !showOneHandedTip
+                    )
+                    val onReleaseCursorFocusStable: () -> Unit = remember(keyboardFocusRequester) {
+                        {
+                            if (canFocusKeyboard) {
+                                runCatching { keyboardFocusRequester.requestFocus() }
+                            }
+                        }
+                    }
                     val onOpenSettingsStable: () -> Unit = remember { { showSettings = true } }
                     val onOpenAboutStable: () -> Unit = remember { { showAbout = true } }
                     val onOpenHistoryStable: () -> Unit = remember { { showHistoryView = true } }
                     val onCloseHistoryStable: () -> Unit = remember { { showHistoryView = false } }
-                    val onSwipeDeleteStable: () -> Unit = remember(onActionStable) {
-                        { onActionStable(CalculatorAction.Backspace) }
+                    val onSelectionChangeStable: (Int, Int) -> Unit = remember(onActionStable) {
+                        { start, end -> onActionStable(CalculatorAction.SetExpressionSelection(start, end)) }
                     }
                     val onMemoryRecallStable: () -> Unit = remember(onActionStable) {
                         { onActionStable(CalculatorAction.MemoryRecall) }
@@ -346,8 +380,24 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                     val onResultCopyStable: () -> Unit = remember(handleCopy) {
                         { handleCopy(currentRawResult) }
                     }
-                    val onDisplayCopyStable: () -> Unit = remember(handleCopy) {
-                        { handleCopy(currentRawResult.ifEmpty { currentFormattedExpr }) }
+                    val onDisplayCopyStable: (String?) -> Unit = remember(handleCopy) {
+                        { selectedText ->
+                            val payload = selectedText?.takeIf { it.isNotEmpty() }
+                                ?: currentRawResult.ifEmpty { currentFormattedExpr }
+                            handleCopy(payload)
+                        }
+                    }
+                    val onDisplayShareStable: (String?) -> Unit = remember(context) {
+                        { selectedText ->
+                            val selected = selectedText?.takeIf { it.isNotEmpty() }
+                            if (selected != null) {
+                                ClipboardHelper.shareText(context, selected)
+                            } else if (currentRawResult.isNotEmpty() && currentFormattedExpr.isNotEmpty() && currentFormattedExpr != currentRawResult) {
+                                ClipboardHelper.shareCalculation(context, currentFormattedExpr, currentRawResult)
+                            } else {
+                                ClipboardHelper.shareText(context, currentRawResult.ifEmpty { currentFormattedExpr })
+                            }
+                        }
                     }
                     val onClearAllHistoryStable: () -> Unit = remember(onActionStable) {
                         { onActionStable(CalculatorAction.ClearAllHistory) }
@@ -434,21 +484,31 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                 verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
                             ) {
                                 CalculatorDisplay(
+                                    rawExpression = state.rawExpression,
                                     formattedExpression = state.formattedExpression,
+                                    expressionSelectionStart = state.expressionSelectionStart,
+                                    expressionSelectionEnd = state.expressionSelectionEnd,
+                                    separatorStyle = state.settings.separatorStyle,
+                                    locale = currentLocale,
                                     displayResult = state.displayResult,
                                     livePreview = state.livePreview,
                                     error = state.error,
                                     isResultDisplayed = state.isResultDisplayed,
                                     hasMemory = state.hasMemory,
                                     formattedMemory = state.formattedMemory,
+                                    memoryPulseCount = state.memoryPulseCount,
+                                    memoryPulseEnabled = state.settings.memoryPulseEnabled,
                                     showHistoryButton = false,
                                     showHistoryDragHandle = false,
+                                    allowCursorFocus = !showSettings && !showAbout && !showHistoryView && !showWelcome && !showTour && !showOneHandedTip,
+                                    onReleaseCursorFocus = onReleaseCursorFocusStable,
                                     onOpenHistory = {},
                                     onOpenSettings = onOpenSettingsStable,
+                                    onSelectionChange = onSelectionChangeStable,
                                     onResultCopy = onResultCopyStable,
                                     onDisplayCopy = onDisplayCopyStable,
+                                    onDisplayShare = onDisplayShareStable,
                                     onDisplayPaste = handlePaste,
-                                    onSwipeDelete = onSwipeDeleteStable,
                                     onSwipeDownOpenHistory = {},
                                     onMemoryRecall = onMemoryRecallStable,
                                     onMemoryClear = onMemoryClearStable,
@@ -462,6 +522,8 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                 CalculatorKeypad(
                                     decimalSeparator = decimalSeparator,
                                     secondaryKeyAction = state.settings.secondaryKeyAction,
+                                    useVectorKeycapGlyphs = state.settings.useVectorKeycapGlyphs,
+                                    separateDecimalKey = state.settings.separateDecimalKey,
                                     isCalculationEmpty = false,
                                     showAllClear = isCalculationEmpty,
                                     hapticsEnabled = state.settings.hapticsEnabled,
@@ -526,35 +588,32 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                     onOpenAbout = onOpenAboutStable
                                 )
                             } else {
-                            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
                                 AnimatedContent(
                                     targetState = showHistoryView,
                                     transitionSpec = {
                                         if (targetState) {
                                             (slideInVertically(
-                                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
-                                                initialOffsetY = { -it / 5 }
-                                            ) + fadeIn(tween(220))) togetherWith fadeOut(tween(150))
+                                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f),
+                                                initialOffsetY = { -it / 4 }
+                                            ) + fadeIn(tween(200, easing = FastOutSlowInEasing))) togetherWith
+                                                fadeOut(tween(140, easing = FastOutSlowInEasing))
                                         } else {
-                                            fadeIn(tween(200)) togetherWith
+                                            fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
                                                 (slideOutVertically(
-                                                    animationSpec = tween(220),
-                                                    targetOffsetY = { -it / 5 }
-                                                ) + fadeOut(tween(160)))
+                                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                                    targetOffsetY = { -it / 4 }
+                                                ) + fadeOut(tween(160, easing = FastOutSlowInEasing)))
                                         }
                                     },
-                                    label = "calc_history_transition"
+                                    label = "calc_history_transition",
+                                    modifier = Modifier.fillMaxSize()
                                 ) { showingHistory ->
                                     if (showingHistory) {
                                         BackHandler { showHistoryView = false }
                                         Surface(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                                .sharedBounds(
-                                                    sharedContentState = rememberSharedContentState(key = "calc_surface"),
-                                                    animatedVisibilityScope = this@AnimatedContent
-                                                ),
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
                                             shape = RoundedCornerShape(28.dp),
                                             color = MaterialTheme.colorScheme.surface,
                                             tonalElevation = 1.dp
@@ -593,27 +652,33 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                                 modifier = Modifier
                                                     .weight(0.30f)
                                                     .fillMaxWidth()
-                                                    .sharedBounds(
-                                                        sharedContentState = rememberSharedContentState(key = "calc_surface"),
-                                                        animatedVisibilityScope = this@AnimatedContent
-                                                    )
                                             ) {
                                                 CalculatorDisplay(
+                                                    rawExpression = state.rawExpression,
                                                     formattedExpression = state.formattedExpression,
+                                                    expressionSelectionStart = state.expressionSelectionStart,
+                                                    expressionSelectionEnd = state.expressionSelectionEnd,
+                                                    separatorStyle = state.settings.separatorStyle,
+                                                    locale = currentLocale,
                                                     displayResult = state.displayResult,
                                                     livePreview = state.livePreview,
                                                     error = state.error,
                                                     isResultDisplayed = state.isResultDisplayed,
                                                     hasMemory = state.hasMemory,
                                                     formattedMemory = state.formattedMemory,
+                                                    memoryPulseCount = state.memoryPulseCount,
+                                                    memoryPulseEnabled = state.settings.memoryPulseEnabled,
                                                     showHistoryButton = true,
                                                     showHistoryDragHandle = true,
+                                                    allowCursorFocus = !showSettings && !showAbout && !showHistoryView && !showWelcome && !showTour && !showOneHandedTip,
+                                                    onReleaseCursorFocus = onReleaseCursorFocusStable,
                                                     onOpenHistory = onOpenHistoryStable,
                                                     onOpenSettings = onOpenSettingsStable,
+                                                    onSelectionChange = onSelectionChangeStable,
                                                     onResultCopy = onResultCopyStable,
                                                     onDisplayCopy = onDisplayCopyStable,
+                                                    onDisplayShare = onDisplayShareStable,
                                                     onDisplayPaste = handlePaste,
-                                                    onSwipeDelete = onSwipeDeleteStable,
                                                     onSwipeDownOpenHistory = onOpenHistoryStable,
                                                     onMemoryRecall = onMemoryRecallStable,
                                                     onMemoryClear = onMemoryClearStable,
@@ -628,6 +693,8 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                             CalculatorKeypad(
                                                 decimalSeparator = decimalSeparator,
                                                 secondaryKeyAction = state.settings.secondaryKeyAction,
+                                                useVectorKeycapGlyphs = state.settings.useVectorKeycapGlyphs,
+                                                separateDecimalKey = state.settings.separateDecimalKey,
                                                 isCalculationEmpty = isCalculationEmpty && canUseOneHanded,
                                                 showAllClear = isCalculationEmpty,
                                                 hapticsEnabled = state.settings.hapticsEnabled,
@@ -643,7 +710,6 @@ fun CalculatorApp(viewModel: CalculatorViewModel) {
                                         }
                                     }
                                 }
-                            }
                             }
                         }
                     }

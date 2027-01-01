@@ -91,4 +91,16 @@ class HistoryDatabaseRobolectricTest {
         repository.clearAll()
         assertTrue(repository.historyFlow.first().isEmpty())
     }
+
+    @Test
+    fun addEntry_trimsSqliteTableAt500Entries() = runTest {
+        repeat(505) { idx ->
+            repository.addEntry("$idx+2", "${idx + 2}", timestampMillis = idx.toLong())
+        }
+
+        val allRemaining = database.historyDao().getAllHistory(limit = 1000).first()
+        assertEquals(HistoryDao.MAX_HISTORY_ENTRIES, allRemaining.size)
+        assertEquals("504+2", allRemaining.first().expression)
+        assertEquals("5+2", allRemaining.last().expression)
+    }
 }

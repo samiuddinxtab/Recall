@@ -1,15 +1,15 @@
 package com.example.ui.history
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,13 +60,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -74,9 +77,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.example.R
 import com.example.domain.HistoryEntry
@@ -86,7 +90,7 @@ import com.example.ui.HistoryDateHeader
 import com.example.ui.HistoryGroup
 import com.example.ui.components.LocalTactileFeedback
 import com.example.ui.components.TactileEffect
-import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.LocalCalculatorFonts
 import com.example.ui.theme.TabularFeatures
 import java.util.Locale
 
@@ -122,300 +126,323 @@ fun HistoryPanel(
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
     val currentTactile by rememberUpdatedState(tactile)
 
-    val pullUpOffset = remember { Animatable(0f) }
+    val configuration = LocalConfiguration.current
+    val currentLocale = remember(configuration) {
+        val locales = configuration.locales
+        if (locales.isEmpty) Locale.getDefault() else locales[0]
+    }
+    val pullOffsetPx = remember { mutableFloatStateOf(0f) }
+    var listSlotTopPx by remember { mutableFloatStateOf(0f) }
+    var listSlotBottomPx by remember { mutableFloatStateOf(0f) }
+    val lazyListState = rememberLazyListState()
+    val hasListContent by rememberUpdatedState(groups.isNotEmpty())
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var isDismissing by remember { mutableStateOf(false) }
     val dismissThresholdPx = with(density) { SWIPE_DISMISS_THRESHOLD.toPx() }
-    val minFlingOffsetPx = with(density) { 18.dp.toPx() }
-    val maxPullPx = with(density) { 200.dp.toPx() }
+    val minFlingOffsetPx = with(density) { 16.dp.toPx() }
+    val maxPullPx = with(density) { 220.dp.toPx() }
 
-    val triggerDismiss: () -> Unit = remember(view, coroutineScope, pullUpOffset) {
+    val triggerDismiss: () -> Unit = remember(view) {
         {
-            val controller = currentTactile
-            if (controller != null) {
-                controller.performHaptic(
-                    enabled = currentHapticsEnabled,
-                    effect = TactileEffect.TICK,
-                    fallbackView = view
-                )
-            } else if (currentHapticsEnabled) {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            }
-            coroutineScope.launch { pullUpOffset.snapTo(0f) }
-            currentOnClose()
-        }
-    }
-
-    val settleBack: () -> Unit = remember(coroutineScope, pullUpOffset) {
-        {
-            coroutineScope.launch {
-                pullUpOffset.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = 500f
+            if (!isDismissing) {
+                isDismissing = true
+                settleJob?.cancel()
+                settleJob = null
+                val controller = currentTactile
+                if (controller != null) {
+                    controller.performHaptic(
+                        enabled = currentHapticsEnabled,
+                        effect = TactileEffect.TICK,
+                        fallbackView = view
                     )
-                )
+                } else if (currentHapticsEnabled) {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                // Keep pullOffsetPx at release position so AnimatedContent exits straight upward with zero snap-back.
+                currentOnClose()
             }
         }
     }
 
-    val nestedScrollConnection = remember(showCloseButton, dismissThresholdPx, minFlingOffsetPx, maxPullPx) {
-        object : NestedScrollConnection {
-            private var nestedAccum = 0f
-
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!showCloseButton) return Offset.Zero
-                if (nestedAccum > 0f && available.y > 0f) {
-                    val consumedY = available.y.coerceAtMost(nestedAccum)
-                    nestedAccum = (nestedAccum - consumedY).coerceAtLeast(0f)
-                    val target = nestedAccum
-                    coroutineScope.launch { pullUpOffset.snapTo(target) }
-                    return Offset(0f, consumedY)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (!showCloseButton || source != NestedScrollSource.UserInput || available.y >= 0f) {
-                    return Offset.Zero
-                }
-                nestedAccum = (nestedAccum + (-available.y)).coerceAtMost(maxPullPx)
-                val target = nestedAccum
-                coroutineScope.launch { pullUpOffset.snapTo(target) }
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (!showCloseButton) return Velocity.Zero
-                val current = nestedAccum
-                nestedAccum = 0f
-                val shouldDismiss = current >= dismissThresholdPx ||
-                    (current > minFlingOffsetPx && available.y < -FLING_DISMISS_VELOCITY)
-                if (shouldDismiss) {
-                    pullUpOffset.snapTo(0f)
-                    val controller = currentTactile
-                    if (controller != null) {
-                        controller.performHaptic(
-                            enabled = currentHapticsEnabled,
-                            effect = TactileEffect.TICK,
-                            fallbackView = view
-                        )
-                    } else if (currentHapticsEnabled) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
-                    currentOnClose()
-                    return available
-                }
-                if (current > 0f || pullUpOffset.value > 0f) {
-                    pullUpOffset.animateTo(
+    val settleBack: () -> Unit = remember(coroutineScope) {
+        {
+            settleJob?.cancel()
+            val start = pullOffsetPx.floatValue
+            if (start > 0f) {
+                settleJob = coroutineScope.launch {
+                    animate(
+                        initialValue = start,
                         targetValue = 0f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = 500f
+                            stiffness = 480f
                         )
-                    )
-                    return available
+                    ) { value, _ ->
+                        pullOffsetPx.floatValue = value
+                    }
                 }
-                return Velocity.Zero
             }
         }
     }
 
-    val directSwipeDismissModifier = if (showCloseButton) {
-        Modifier.pointerInput(dismissThresholdPx, maxPullPx) {
-            var hasDismissed = false
-            var dragAccum = 0f
-            detectVerticalDragGestures(
-                onDragStart = {
-                    hasDismissed = false
-                    dragAccum = 0f
-                    coroutineScope.launch { pullUpOffset.snapTo(0f) }
-                },
-                onVerticalDrag = { _, dragAmount ->
-                    if (hasDismissed) return@detectVerticalDragGestures
-                    dragAccum = (dragAccum - dragAmount).coerceIn(0f, maxPullPx)
-                    val target = dragAccum
-                    coroutineScope.launch { pullUpOffset.snapTo(target) }
-                },
-                onDragEnd = {
-                    if (hasDismissed) return@detectVerticalDragGestures
-                    if (dragAccum >= dismissThresholdPx) {
-                        hasDismissed = true
-                        dragAccum = 0f
-                        triggerDismiss()
-                    } else if (dragAccum > 0f) {
-                        dragAccum = 0f
-                        settleBack()
-                    }
-                },
-                onDragCancel = {
-                    if (!hasDismissed && dragAccum > 0f) {
-                        dragAccum = 0f
-                        settleBack()
-                    }
-                }
-            )
-        }
-    } else {
-        Modifier
-    }
-
-    Column(
+    // Stationary outer Box keeps pointer coordinates untranslated so graphicsLayer.translationY
+    // never shifts the hit-test target underneath the finger (eliminating swipe-up jitter/vibration).
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .then(if (showCloseButton) Modifier.nestedScroll(nestedScrollConnection) else Modifier)
-            .graphicsLayer {
+            .then(
                 if (showCloseButton) {
-                    val y = pullUpOffset.value
-                    translationY = -y * 0.58f
-                    alpha = 1f - (y / (dismissThresholdPx * 2.6f).coerceAtLeast(1f)).coerceIn(0f, 0.35f)
+                    Modifier.pointerInput(dismissThresholdPx, minFlingOffsetPx, maxPullPx) {
+                        val touchSlop = viewConfiguration.touchSlop
+                        val velocityTracker = VelocityTracker()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            if (isDismissing) return@awaitEachGesture
+
+                            val downY = down.position.y
+                            val startedInList = hasListContent &&
+                                downY >= listSlotTopPx &&
+                                downY <= listSlotBottomPx
+                            var lastX = down.position.x
+                            var lastY = down.position.y
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var draggingDismiss = false
+                            var canceled = false
+                            velocityTracker.resetTracking()
+                            velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                            while (true) {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+
+                                if (!change.pressed) {
+                                    break
+                                }
+                                if (change.isConsumed && !draggingDismiss) {
+                                    canceled = true
+                                    break
+                                }
+
+                                val curX = change.position.x
+                                val curY = change.position.y
+                                val dx = curX - lastX
+                                val dy = curY - lastY
+                                lastX = curX
+                                lastY = curY
+                                totalDx += dx
+                                totalDy += dy
+
+                                if (!draggingDismiss) {
+                                    val listCanScrollMore = startedInList && lazyListState.canScrollForward
+                                    val pullingExisting = pullOffsetPx.floatValue > 0f
+                                    val verticalDominant = abs(totalDy) > touchSlop &&
+                                        abs(totalDy) > abs(totalDx) * 1.15f
+                                    val shouldInterceptUp = verticalDominant && totalDy < 0f && !listCanScrollMore
+                                    val shouldInterceptDown = verticalDominant && pullingExisting && totalDy > 0f
+                                    val hitBottomOverscroll = startedInList &&
+                                        !lazyListState.canScrollForward &&
+                                        abs(totalDy) > touchSlop * 0.5f &&
+                                        dy < 0f &&
+                                        abs(dy) > abs(dx) * 1.15f
+
+                                    if (shouldInterceptUp || shouldInterceptDown || hitBottomOverscroll) {
+                                        draggingDismiss = true
+                                        settleJob?.cancel()
+                                        settleJob = null
+                                        velocityTracker.resetTracking()
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                        val seedDelta = if (hitBottomOverscroll && !shouldInterceptUp) dy else totalDy
+                                        pullOffsetPx.floatValue =
+                                            (pullOffsetPx.floatValue - seedDelta).coerceIn(0f, maxPullPx)
+                                        change.consume()
+                                    }
+                                } else {
+                                    if (isDismissing) break
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val stepDy = if (dy != 0f) dy else change.positionChange().y
+                                    pullOffsetPx.floatValue =
+                                        (pullOffsetPx.floatValue - stepDy).coerceIn(0f, maxPullPx)
+                                    change.consume()
+                                }
+                            }
+
+                            if (draggingDismiss && !isDismissing && !canceled) {
+                                val current = pullOffsetPx.floatValue
+                                val velocityY = velocityTracker.calculateVelocity().y
+                                val shouldDismiss = current >= dismissThresholdPx ||
+                                    (current > minFlingOffsetPx && velocityY < -FLING_DISMISS_VELOCITY)
+                                if (shouldDismiss) {
+                                    triggerDismiss()
+                                } else if (current > 0f) {
+                                    settleBack()
+                                }
+                            } else if (!draggingDismiss && !isDismissing && pullOffsetPx.floatValue > 0f) {
+                                settleBack()
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
                 }
-            }
-            .testTag("history_panel")
+            )
     ) {
-        // Header row (supports swipe-up-to-close)
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .then(directSwipeDismissModifier)
-                .testTag("history_header"),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (showCloseButton) {
+                        val y = pullOffsetPx.floatValue
+                        translationY = -y * 0.72f
+                        alpha = 1f - (y / (dismissThresholdPx * 2.6f).coerceAtLeast(1f)).coerceIn(0f, 0.35f)
+                    }
+                }
+                .testTag("history_panel")
         ) {
-            Row(
+            // Header row (supports swipe-up-to-close via stationary outer Box)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .testTag("history_header"),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = stringResource(R.string.title_history),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                if (groups.isNotEmpty()) {
-                    IconButton(
-                        onClick = { showClearDialog = true },
-                        modifier = Modifier.testTag("history_clear_all_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = stringResource(R.string.cd_clear_all_history),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (showCloseButton) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("history_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close_history),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-        when {
-            !historyEnabled && groups.isEmpty() -> {
-                HistoryDisabledState(
-                    onOpenSettings = onOpenSettings,
-                    modifier = directSwipeDismissModifier
-                )
-            }
-            groups.isEmpty() -> {
-                HistoryEmptyState(
-                    onTrySample = onTrySample,
-                    modifier = directSwipeDismissModifier
-                )
-            }
-            else -> {
-                LazyColumn(
+                Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("history_list"),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    groups.forEach { group ->
-                        val headerText = when (val h = group.header) {
-                            HistoryDateHeader.Today -> "today"
-                            HistoryDateHeader.Yesterday -> "yesterday"
-                            is HistoryDateHeader.DateLabel -> h.formattedDate
+                    Text(
+                        text = stringResource(R.string.title_history),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (groups.isNotEmpty()) {
+                        IconButton(
+                            onClick = { showClearDialog = true },
+                            modifier = Modifier.testTag("history_clear_all_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = stringResource(R.string.cd_clear_all_history),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        stickyHeader(key = "header_$headerText") {
-                            val label = when (val h = group.header) {
-                                HistoryDateHeader.Today -> stringResource(R.string.history_today)
-                                HistoryDateHeader.Yesterday -> stringResource(R.string.history_yesterday)
-                                is HistoryDateHeader.DateLabel -> h.formattedDate
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(start = 6.dp, top = 10.dp, bottom = 6.dp)
-                                )
-                            }
-                        }
-                        items(
-                            items = group.entries,
-                            key = { it.id }
-                        ) { entry ->
-                            HistoryEntryCard(
-                                entry = entry,
-                                separatorStyle = separatorStyle,
-                                onClick = { onEntryClick(entry) },
-                                onCopyAll = { onCopyAll(entry) },
-                                onCopyResult = { onCopyResult(entry) },
-                                onShare = { onShare(entry) },
-                                onDelete = { onDelete(entry) },
-                                modifier = Modifier.animateItem()
+                    }
+                    if (showCloseButton) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("history_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close_history),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
             }
-        }
-        }
 
-        // Subtle bottom drag handle (supports swipe-up-to-close)
-        if (showCloseButton) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .then(directSwipeDismissModifier)
-                    .padding(top = 8.dp, bottom = 12.dp)
-                    .testTag("history_drag_handle"),
-                contentAlignment = Alignment.Center
+                    .onGloballyPositioned { coords ->
+                        val bounds = coords.boundsInParent()
+                        listSlotTopPx = bounds.top
+                        listSlotBottomPx = bounds.bottom
+                    }
             ) {
+                when {
+                    !historyEnabled && groups.isEmpty() -> {
+                        HistoryDisabledState(onOpenSettings = onOpenSettings)
+                    }
+                    groups.isEmpty() -> {
+                        HistoryEmptyState(onTrySample = onTrySample)
+                    }
+                    else -> {
+                        LazyColumn(
+                            state = lazyListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("history_list"),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            groups.forEach { group ->
+                                val headerText = when (val h = group.header) {
+                                    HistoryDateHeader.Today -> "today"
+                                    HistoryDateHeader.Yesterday -> "yesterday"
+                                    is HistoryDateHeader.DateLabel -> h.formattedDate
+                                }
+                                stickyHeader(key = "header_$headerText") {
+                                    val label = when (val h = group.header) {
+                                        HistoryDateHeader.Today -> stringResource(R.string.history_today)
+                                        HistoryDateHeader.Yesterday -> stringResource(R.string.history_yesterday)
+                                        is HistoryDateHeader.DateLabel -> h.formattedDate
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 6.dp, top = 10.dp, bottom = 6.dp)
+                                        )
+                                    }
+                                }
+                                items(
+                                    items = group.entries,
+                                    key = { it.id }
+                                ) { entry ->
+                                    HistoryEntryCard(
+                                        entry = entry,
+                                        separatorStyle = separatorStyle,
+                                        currentLocale = currentLocale,
+                                        onClick = { onEntryClick(entry) },
+                                        onCopyAll = { onCopyAll(entry) },
+                                        onCopyResult = { onCopyResult(entry) },
+                                        onShare = { onShare(entry) },
+                                        onDelete = { onDelete(entry) },
+                                        modifier = Modifier.animateItem()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Subtle bottom drag handle (supports swipe-up-to-close via stationary outer Box)
+            if (showCloseButton) {
                 Box(
                     modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 12.dp)
+                        .testTag("history_drag_handle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+                }
             }
         }
     }
@@ -452,6 +479,7 @@ fun HistoryPanel(
 private fun HistoryEntryCard(
     entry: HistoryEntry,
     separatorStyle: SeparatorStyle,
+    currentLocale: Locale,
     onClick: () -> Unit,
     onCopyAll: () -> Unit,
     onCopyResult: () -> Unit,
@@ -460,13 +488,10 @@ private fun HistoryEntryCard(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val currentLocale = remember(configuration) {
-        val locales = configuration.locales
-        if (locales.isEmpty) Locale.getDefault() else locales[0]
-    }
     val displayExpr = remember(entry.expression, separatorStyle, currentLocale) {
-        NumberFormatter.formatExpression(entry.expression, separatorStyle, currentLocale)
+        NumberFormatter.formatExpressionForDisplay(
+            NumberFormatter.formatExpression(entry.expression, separatorStyle, currentLocale)
+        )
     }
     val displayResult = remember(entry.result, separatorStyle, currentLocale) {
         NumberFormatter.reformatResultSeparators(entry.result, separatorStyle, currentLocale)
@@ -475,7 +500,6 @@ private fun HistoryEntryCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize()
             .testTag("history_entry_${entry.id}"),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -578,16 +602,18 @@ private fun HistoryEntryCard(
                     textAlign = TextAlign.End
                 )
                 Spacer(modifier = Modifier.height(2.dp))
+                val fonts = LocalCalculatorFonts.current
                 Text(
                     text = stringResource(R.string.history_result_format, displayResult),
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 24.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,
                     style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = fonts.displayWidth100,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 24.sp,
+                        letterSpacing = (-0.2).sp,
                         fontFeatureSettings = TabularFeatures
                     )
                 )

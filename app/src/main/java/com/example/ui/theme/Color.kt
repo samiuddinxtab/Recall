@@ -188,3 +188,59 @@ val ObsidianMemoryBg = Color(0xFF2C271B) // Distinct static muted amber accent (
 val ObsidianMemoryFg = Color(0xFFF5CB76)
 val ObsidianMemoryChipBg = Color(0xFF362E19)
 val ObsidianMemoryChipFg = Color(0xFFFCD36E)
+
+// ---- 7. Tactile Keycap (3D PBT Double-Shot Mechanical Keycap Aesthetic) ----
+val KeycapBackground = Color(0xFF141D28) // Deep desaturated navy-charcoal chassis
+val KeycapDisplaySurface = Color(0xFF101822) // Slightly recessed bezel display
+val KeycapOnSurface = Color(0xFFF1F5F9) // Crisp cool off-white display digits
+val KeycapOnSurfaceVariant = Color(0xFFA5B4C7) // High-contrast muted slate expression text
+val KeycapOutline = Color(0xFF4F627A)
+val KeycapOutlineVariant = Color(0xFF243243)
+
+// Pearl-white digit caps (0–9, 00, ⌫)
+val KeycapDigitBg = Color(0xFFEEF2F6) // Semantic solid base
+val KeycapDigitTop = Color(0xFFFFFFFF) // Overhead light face top
+val KeycapDigitBottom = Color(0xFFE5EAF0) // Subtle vertical face shade
+val KeycapDigitSkirt = Color(0xFFB0B7C0) // Cool grey extruded side wall
+val KeycapDigitRim = Color(0xFFFFFFFF) // Pure white top bevel lip
+val KeycapDigitFg = Color(0xFF141D28) // Laser-etched navy legend
+
+// Mist-silver modifier caps (÷ × − + % ( ) +/−)
+val KeycapOperatorBg = Color(0xFFD7DEE6)
+val KeycapOperatorTop = Color(0xFFE6ECF2)
+val KeycapOperatorBottom = Color(0xFFCAD2DC)
+val KeycapOperatorSkirt = Color(0xFF98A2AE)
+val KeycapOperatorRim = Color(0xFFF6F9FC)
+val KeycapOperatorFg = Color(0xFF141D28)
+
+// Muted slate-blue memory caps (mc, m+, m−, mr) — static 95% function row
+val KeycapMemoryBg = Color(0xFFC6D2E0)
+val KeycapMemoryTop = Color(0xFFD5DFEB)
+val KeycapMemoryBottom = Color(0xFFB8C6D6)
+val KeycapMemorySkirt = Color(0xFF8392A4)
+val KeycapMemoryRim = Color(0xFFE8EEF5)
+val KeycapMemoryFg = Color(0xFF141D28)
+val KeycapMemoryChipBg = Color(0xFF243447)
+val KeycapMemoryChipFg = Color(0xFFE8EFF7)
+
+// Signature vintage ruby-crimson Clear cap (AC / C) — industrial balance to burnt-orange =
+val KeycapClearBg = Color(0xFFB42C36) // WCAG AA 6.25:1 vs white, lum = 0.118
+val KeycapClearTop = Color(0xFFCD3B46)
+val KeycapClearBottom = Color(0xFFA7252F)
+val KeycapClearSkirt = Color(0xFF7A1921)
+val KeycapClearRim = Color(0xFFEB7F87)
+val KeycapClearFg = Color(0xFFFFFFFF)
+
+// Hero burnt-orange artisan Equals cap (=)
+val KeycapEqualsBg = Color(0xFFD14114) // WCAG AA 4.69:1 vs white
+val KeycapEqualsTop = Color(0xFFF26A36)
+val KeycapEqualsBottom = Color(0xFFD14114)
+val KeycapEqualsSkirt = Color(0xFFB83B14) // Deep burnt orange extruded skirt
+val KeycapEqualsRim = Color(0xFFFFB088) // Bright peach-orange top bevel highlight
+val KeycapEqualsFg = Color(0xFFFFFFFF)
+
+val KeycapError = Color(0xFFB42C36)
+val KeycapOnError = Color(0xFFFFFFFF)
+val KeycapErrorContainer = Color(0xFF3D1A20)
+val KeycapOnErrorContainer = Color(0xFFFFB4B8)
+

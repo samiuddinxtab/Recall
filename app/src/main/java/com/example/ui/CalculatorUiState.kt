@@ -10,6 +10,7 @@ import com.example.domain.OneHandedSide
 import com.example.domain.SecondaryKeyAction
 import com.example.domain.SeparatorStyle
 import com.example.domain.ThemeMode
+import java.util.Locale
 
 /**
  * Date header classification for grouped calculation history.
@@ -37,6 +38,8 @@ data class HistoryGroup(
 data class CalculatorUiState(
     val rawExpression: String = "",
     val formattedExpression: String = "",
+    val expressionSelectionStart: Int = 0,
+    val expressionSelectionEnd: Int = 0,
     val displayResult: String = "",
     val livePreview: String = "",
     val rawResultForCopy: String = "",
@@ -44,6 +47,8 @@ data class CalculatorUiState(
     val isResultDisplayed: Boolean = false,
     val hasMemory: Boolean = false,
     val formattedMemory: String = "",
+    val memoryPulseCount: Int = 0,
+    val effectiveLocale: Locale = Locale.getDefault(),
     val historyGroups: List<HistoryGroup> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val isSettingsLoaded: Boolean = false,
@@ -80,6 +85,7 @@ sealed interface CalculatorAction {
     data object MemorySubtract : CalculatorAction
     data object MemoryRecall : CalculatorAction
     data class PasteText(val rawText: String) : CalculatorAction
+    data class SetExpressionSelection(val start: Int, val end: Int) : CalculatorAction
     data class LoadHistoryEntry(val entry: HistoryEntry) : CalculatorAction
     data class DeleteHistoryEntry(val entry: HistoryEntry) : CalculatorAction
     data class UndoDeleteHistoryEntry(val entry: HistoryEntry) : CalculatorAction
@@ -99,6 +105,9 @@ sealed interface CalculatorAction {
     data class SetOneHandedSide(val side: OneHandedSide) : CalculatorAction
     data class SetOneHandedScale(val scale: Float) : CalculatorAction
     data class SetSecondaryKeyAction(val action: SecondaryKeyAction) : CalculatorAction
+    data class SetUseVectorKeycapGlyphs(val enabled: Boolean) : CalculatorAction
+    data class SetSeparateDecimalKey(val enabled: Boolean) : CalculatorAction
+    data class SetMemoryPulseEnabled(val enabled: Boolean) : CalculatorAction
     data class SetOnboardingCompleted(val completed: Boolean) : CalculatorAction
     data class SetOneHandedTipSeen(val seen: Boolean) : CalculatorAction
     data class LoadSampleExpression(val expression: String) : CalculatorAction

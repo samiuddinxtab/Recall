@@ -2,19 +2,29 @@ package com.example.ui
 
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.view.KeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +35,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.BuildConfig
 import com.example.data.CalculatorDatabase
 import com.example.data.HistoryRepository
 import com.example.data.SettingsRepository
@@ -46,6 +57,9 @@ import com.example.ui.components.TactileFeedbackBackend
 import com.example.ui.components.TactileFeedbackController
 import com.example.ui.theme.CalculatorTheme
 import java.util.Locale
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,9 +71,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-mdpi")
+@Config(
+    sdk = [36],
+    qualifiers = "w411dp-h891dp-mdpi",
+    shadows = [ShadowNoOpMagnifier::class]
+)
 class CalculatorAppRobolectricTest {
 
     @get:Rule
@@ -90,10 +110,15 @@ class CalculatorAppRobolectricTest {
         // Ensure clean state before each test
         viewModel.onAction(CalculatorAction.ClearAll)
         viewModel.onAction(CalculatorAction.MemoryClear)
+        viewModel.onAction(CalculatorAction.SetThemeMode(ThemeMode.SYSTEM))
+        viewModel.onAction(CalculatorAction.SetUseVectorKeycapGlyphs(true))
+        viewModel.onAction(CalculatorAction.SetSeparateDecimalKey(false))
+        viewModel.onAction(CalculatorAction.SetMemoryPulseEnabled(true))
         viewModel.onAction(CalculatorAction.SetOneHandedMode(false))
         viewModel.onAction(CalculatorAction.SetOneHandedSide(OneHandedSide.RIGHT))
         viewModel.onAction(CalculatorAction.SetOneHandedScale(AppSettings.DEFAULT_ONE_HANDED_SCALE))
         viewModel.onAction(CalculatorAction.SetDecimalPrecision(DecimalPrecision.UP_TO_2))
+        viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.INDIAN))
         viewModel.onAction(CalculatorAction.SetSecondaryKeyAction(SecondaryKeyAction.PARENTHESES))
         viewModel.onAction(CalculatorAction.SetOnboardingCompleted(true))
         viewModel.onAction(CalculatorAction.SetOneHandedTipSeen(true))
@@ -983,4 +1008,454 @@ class CalculatorAppRobolectricTest {
         assertEquals("Sound must not double-fire on release", 1, soundCount)
         assertEquals(listOf(CalculatorAction.Digit('5')), actions)
     }
+
+    @Test
+    fun settings_tactileKeycapAndVectorGlyphToggle_enablesOnlyInKeycapThemeAndTogglesRendering() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Switch to Light theme -> vector keycap glyph toggle must be disabled with inactive hint
+        viewModel.onAction(CalculatorAction.SetThemeMode(ThemeMode.LIGHT))
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+
+        val toggle = composeTestRule.onNodeWithTag("setting_vector_keycap_glyphs_switch")
+        toggle.performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Available in the Tactile Keycap theme").assertIsDisplayed()
+
+        // Select Tactile Keycap from theme dialog -> toggle becomes enabled and defaults to ON
+        composeTestRule.onNodeWithTag("setting_theme_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("theme_option_tactile_keycap").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(ThemeMode.TACTILE_KEYCAP, viewModel.uiState.value.settings.themeMode)
+        assertTrue(viewModel.uiState.value.settings.useVectorKeycapGlyphs)
+        toggle.performScrollTo().assertIsEnabled()
+
+        // Return to keypad with vectors ON -> Canvas draws AC (no text node) while contentDescription stays intact
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("key_clear").assertContentDescriptionEquals("all clear")
+        assertEquals(0, composeTestRule.onAllNodesWithText("AC").fetchSemanticsNodes().size)
+
+        // Toggle vectors OFF -> rounded Google Sans Flex text legends appear
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_vector_keycap_glyphs_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertFalse(viewModel.uiState.value.settings.useVectorKeycapGlyphs)
+
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("AC").assertIsDisplayed()
+        composeTestRule.onNodeWithText("( )").assertIsDisplayed()
+    }
+
+    @Test
+    fun tactileKeycap_secondaryKeyClearStatesMemoryAndLocaleDecimal_workWithVectorsOnAndOff() {
+        viewModel.onAction(CalculatorAction.SetThemeMode(ThemeMode.TACTILE_KEYCAP))
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        listOf(true, false).forEach { vectorsEnabled ->
+            viewModel.onAction(CalculatorAction.SetUseVectorKeycapGlyphs(vectorsEnabled))
+            viewModel.onAction(CalculatorAction.ClearAll)
+            viewModel.onAction(CalculatorAction.MemoryClear)
+            viewModel.updateLocale(Locale.US)
+            viewModel.onAction(CalculatorAction.SetSecondaryKeyAction(SecondaryKeyAction.PARENTHESES))
+            composeTestRule.waitForIdle()
+
+            // Verify AC -> C transition and ( ) calculation: (10+5)×2 = 30
+            composeTestRule.onNodeWithTag("key_clear").assertContentDescriptionEquals("all clear")
+            composeTestRule.onNodeWithTag("key_parentheses").performClick()
+            composeTestRule.onNodeWithTag("key_1").performClick()
+            composeTestRule.onNodeWithTag("key_0").performClick()
+            composeTestRule.onNodeWithTag("key_add").performClick()
+            composeTestRule.onNodeWithTag("key_5").performClick()
+            composeTestRule.onNodeWithTag("key_parentheses").performClick()
+            composeTestRule.onNodeWithTag("key_multiply").performClick()
+            composeTestRule.onNodeWithTag("key_2").performClick()
+            composeTestRule.onNodeWithTag("key_clear").assertContentDescriptionEquals("clear")
+            composeTestRule.onNodeWithTag("key_equals").performClick()
+            composeTestRule.waitForIdle()
+            assertEquals("vectors=$vectorsEnabled", "30", viewModel.uiState.value.displayResult)
+
+            // Memory row add / recall / clear
+            composeTestRule.onNodeWithTag("key_m_plus").performClick()
+            composeTestRule.onNodeWithTag("key_clear").performClick()
+            composeTestRule.onNodeWithTag("key_mr").performClick()
+            composeTestRule.waitForIdle()
+            assertEquals("vectors=$vectorsEnabled", "30", viewModel.uiState.value.rawExpression)
+            composeTestRule.onNodeWithTag("key_mc").performClick()
+
+            // Switch extra key to +/− and verify negation
+            viewModel.onAction(CalculatorAction.SetSecondaryKeyAction(SecondaryKeyAction.PLUS_MINUS))
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("key_plus_minus").performClick()
+            composeTestRule.waitForIdle()
+            assertEquals("vectors=$vectorsEnabled", "−30", viewModel.uiState.value.rawExpression)
+
+            // Switch locale to comma decimal (Germany) with LOCALE separator style and test key_0 long-press legend & input
+            viewModel.onAction(CalculatorAction.ClearAll)
+            viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.LOCALE))
+            viewModel.updateLocale(Locale.GERMANY)
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("key_0").performClick()
+            composeTestRule.onNodeWithTag("key_0").performTouchInput { longClick() }
+            composeTestRule.onNodeWithTag("key_5").performClick()
+            composeTestRule.waitForIdle()
+            assertEquals("vectors=$vectorsEnabled", "0.5", viewModel.uiState.value.rawExpression)
+            composeTestRule.onNodeWithTag("expression_text", useUnmergedTree = true).assertTextEquals("0,5")
+        }
+    }
+
+    @Test
+    fun themeCache_seedsNewViewModelOnFrameZero_preventingSystemBlueFlash() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = SettingsRepository(context)
+
+        // Persist a curated theme and dynamic color toggle via the existing ViewModel.
+        viewModel.onAction(CalculatorAction.SetThemeMode(ThemeMode.TACTILE_KEYCAP))
+        viewModel.onAction(CalculatorAction.SetDynamicColor(true))
+        composeTestRule.waitForIdle()
+
+        // Immediately construct a fresh ViewModel (simulating Activity reopen from RAM)
+        // and assert frame-0 settings already match without waiting for DataStore.
+        val recreatedVm = CalculatorViewModel(
+            engine = CalculatorEngine(),
+            historyRepository = HistoryRepository(database.historyDao()),
+            settingsRepository = repo,
+            savedStateHandle = SavedStateHandle()
+        )
+        assertEquals(ThemeMode.TACTILE_KEYCAP, recreatedVm.uiState.value.settings.themeMode)
+        assertTrue(recreatedVm.uiState.value.settings.dynamicColor)
+        assertEquals(ThemeMode.TACTILE_KEYCAP, repo.readCachedThemeSettings().themeMode)
+        assertTrue(repo.readCachedThemeSettings().dynamicColor)
+
+        // Switch to Braun and verify cache updates cleanly too.
+        viewModel.onAction(CalculatorAction.SetThemeMode(ThemeMode.BRAUN))
+        viewModel.onAction(CalculatorAction.SetDynamicColor(false))
+        composeTestRule.waitForIdle()
+
+        val braunVm = CalculatorViewModel(
+            engine = CalculatorEngine(),
+            historyRepository = HistoryRepository(database.historyDao()),
+            settingsRepository = repo,
+            savedStateHandle = SavedStateHandle()
+        )
+        assertEquals(ThemeMode.BRAUN, braunVm.uiState.value.settings.themeMode)
+        assertFalse(braunVm.uiState.value.settings.dynamicColor)
+    }
+
+    @Test
+    fun memoryPulseCount_incrementsOnAddSubtractRecallOnly() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, viewModel.uiState.value.memoryPulseCount)
+        // No-op mr when memory is empty must not pulse
+        composeTestRule.onNodeWithTag("key_mr").performClick()
+        assertEquals(0, viewModel.uiState.value.memoryPulseCount)
+
+        // m+ increments pulse
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.onNodeWithTag("key_m_plus").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, viewModel.uiState.value.memoryPulseCount)
+
+        // m- increments pulse when resulting memory is non-zero
+        composeTestRule.onNodeWithTag("key_2").performClick()
+        composeTestRule.onNodeWithTag("key_m_minus").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(2, viewModel.uiState.value.memoryPulseCount)
+
+        // mr increments pulse when recalling non-zero memory
+        composeTestRule.onNodeWithTag("key_mr").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(3, viewModel.uiState.value.memoryPulseCount)
+
+        // mc must NOT increment pulse
+        composeTestRule.onNodeWithTag("key_mc").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(3, viewModel.uiState.value.memoryPulseCount)
+    }
+
+    @Test
+    fun separateDecimalKey_toggleInSettingsSwitchesBottomRowAndInputsDecimal() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Default: 00 and combined 0 exist; standalone key_decimal does not
+        composeTestRule.onNodeWithTag("key_00").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("key_0").assertIsDisplayed()
+        assertTrue(composeTestRule.onAllNodesWithTag("key_decimal").fetchSemanticsNodes().isEmpty())
+
+        // Toggle on via Settings
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_separate_decimal_key_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.settings.separateDecimalKey)
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Standalone 0 and key_decimal replace 00 and combined 0
+        assertTrue(composeTestRule.onAllNodesWithTag("key_00").fetchSemanticsNodes().isEmpty())
+        composeTestRule.onNodeWithTag("key_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("key_decimal").assertIsDisplayed()
+
+        // Enter 0.5 using the separate decimal key in Tactile Keycap mode (vector glyphs ON and OFF)
+        for (vectorsEnabled in listOf(true, false)) {
+            viewModel.onAction(CalculatorAction.SetThemeMode(ThemeMode.TACTILE_KEYCAP))
+            viewModel.onAction(CalculatorAction.SetUseVectorKeycapGlyphs(vectorsEnabled))
+            viewModel.onAction(CalculatorAction.ClearAll)
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("key_0").performClick()
+            composeTestRule.onNodeWithTag("key_decimal").performClick()
+            composeTestRule.onNodeWithTag("key_5").performClick()
+            composeTestRule.waitForIdle()
+            assertEquals("vectors=$vectorsEnabled", "0.5", viewModel.uiState.value.rawExpression)
+        }
+    }
+
+    @Test
+    fun onboardingWelcome_showsBraunTactileNordicAmoledInTwoByTwoGrid() {
+        viewModel.onAction(CalculatorAction.SetOnboardingCompleted(false))
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("onboarding_welcome_card").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("onboarding_theme_braun").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_theme_tactile_keycap").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_theme_nordic_slate").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_theme_amoled").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("onboarding_theme_tactile_keycap").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(ThemeMode.TACTILE_KEYCAP, viewModel.uiState.value.settings.themeMode)
+
+        composeTestRule.onNodeWithTag("onboarding_theme_amoled").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(ThemeMode.AMOLED, viewModel.uiState.value.settings.themeMode)
+    }
+
+    @Test
+    fun memoryPulseEnabled_toggleInSettingsControlsPreferenceAndPersists() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        assertTrue(viewModel.uiState.value.settings.memoryPulseEnabled)
+
+        // Open Settings and disable Memory chip pulse
+        composeTestRule.onNodeWithTag("action_open_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_memory_pulse_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertFalse(viewModel.uiState.value.settings.memoryPulseEnabled)
+
+        // Confirm it persists to DataStore
+        runBlocking {
+            val persistedOff = withTimeout(5_000L) {
+                settingsRepository.settingsFlow.first { !it.memoryPulseEnabled }
+            }
+            assertFalse(persistedOff.memoryPulseEnabled)
+        }
+
+        // Toggle back on cleanly and confirm persistence
+        composeTestRule.onNodeWithTag("setting_memory_pulse_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.settings.memoryPulseEnabled)
+        runBlocking {
+            val persistedOn = withTimeout(5_000L) {
+                settingsRepository.settingsFlow.first { it.memoryPulseEnabled }
+            }
+            assertTrue(persistedOn.memoryPulseEnabled)
+        }
+
+        // Return to calculator and exercise memory operations with chip visible
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.onNodeWithTag("key_m_plus").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("memory_indicator_chip").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("key_m_plus").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(2, viewModel.uiState.value.memoryPulseCount)
+    }
+
+    @Test
+    fun buildConfig_matchesVersion200AndCode3() {
+        assertEquals("2.0.0", BuildConfig.VERSION_NAME)
+        assertEquals(3, BuildConfig.VERSION_CODE)
+    }
+
+    @Test
+    fun expressionCursorAndSelection_insertsAtCursorAndShowsCopyShareSelectAllPill() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("init", ""))
+
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Enter "12+34", place cursor between '2' and '+' (canonical index 2), and insert '5' -> "125+34"
+        composeTestRule.onNodeWithTag("key_1").performClick()
+        composeTestRule.onNodeWithTag("key_2").performClick()
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        composeTestRule.onNodeWithTag("key_3").performClick()
+        composeTestRule.onNodeWithTag("key_4").performClick()
+        viewModel.onAction(CalculatorAction.SetExpressionSelection(2, 2))
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("125+34", viewModel.uiState.value.rawExpression)
+        assertEquals(3, viewModel.uiState.value.expressionSelectionStart)
+        assertEquals(3, viewModel.uiState.value.expressionSelectionEnd)
+
+        // Select slice "125" -> inline selection pill appears with Copy / Share / Select all
+        viewModel.onAction(CalculatorAction.SetExpressionSelection(0, 3))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("selection_action_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("selection_copy_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("selection_share_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("selection_select_all_button").assertIsDisplayed()
+
+        // Clicking Select all extends selection across full expression
+        composeTestRule.onNodeWithTag("selection_select_all_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0, viewModel.uiState.value.expressionSelectionStart)
+        assertEquals("125+34".length, viewModel.uiState.value.expressionSelectionEnd)
+
+        // Narrow back to "125+3" (indices 0..5) and click Share -> launches chooser without invisible hair spaces
+        viewModel.onAction(CalculatorAction.SetExpressionSelection(0, 5))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("selection_share_button").performClick()
+        composeTestRule.waitForIdle()
+        val launchedShare = Shadows.shadowOf(context as Application).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, launchedShare?.action)
+
+        // Click Copy on selection -> copies clean text and collapses selection to end
+        composeTestRule.onNodeWithTag("selection_copy_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("125+3", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        assertEquals(viewModel.uiState.value.rawExpression.length, viewModel.uiState.value.expressionSelectionStart)
+        assertTrue(composeTestRule.onAllNodesWithTag("selection_action_pill").fetchSemanticsNodes().isEmpty())
+
+        // Long-press context menu also exposes Copy, Share, and Paste
+        composeTestRule.onNodeWithTag("calculator_display_surface").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("display_menu_copy").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("display_menu_share").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("display_menu_paste").assertIsDisplayed()
+    }
+
+    @Test
+    fun hardwareKeyboard_isIgnoredWhileOnboardingWelcomeVisible() {
+        viewModel.onAction(CalculatorAction.SetOnboardingCompleted(false))
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("onboarding_welcome_card").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("onboarding_welcome_card").performKeyInput {
+            pressKey(Key.Seven)
+        }
+        composeTestRule.waitForIdle()
+        assertEquals("", viewModel.uiState.value.rawExpression)
+    }
+
+    @Test
+    fun expressionField_isNotFocusedIdle_revealsCursorOnlyWhileHeld() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // No idle blinking cursor focus at startup
+        composeTestRule.onNodeWithTag("expression_text").assertIsNotFocused()
+
+        // Typing via keypad keeps expression_text unfocused
+        composeTestRule.onNodeWithTag("key_1").performClick()
+        composeTestRule.onNodeWithTag("key_2").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("expression_text").assertIsNotFocused()
+
+        // Hardware keyboard input still works with root keyboard focus
+        composeTestRule.onNodeWithTag("calculator_display_surface").performKeyInput {
+            pressKey(Key.Three)
+        }
+        composeTestRule.waitForIdle()
+        assertEquals("123", viewModel.uiState.value.rawExpression)
+        composeTestRule.onNodeWithTag("expression_text").assertIsNotFocused()
+
+        // Tap-and-hold past long-press timeout focuses expression_text so the cursor appears while held
+        composeTestRule.onNodeWithTag("expression_text").performTouchInput {
+            down(center)
+        }
+        composeTestRule.mainClock.advanceTimeBy(700L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("expression_text").assertIsFocused()
+
+        // Releasing finger without selecting a range returns focus away from expression_text
+        composeTestRule.onNodeWithTag("expression_text").performTouchInput {
+            up()
+        }
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("expression_text").assertIsNotFocused()
+    }
+
+    @Test
+    fun expressionScaling_keepsConstantHeightDuringSingleLineShrink() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+
+        // Enter 3 digits (unscaled SINGLE_LINE)
+        repeat(3) { composeTestRule.onNodeWithTag("key_1").performClick() }
+        composeTestRule.waitForIdle()
+        val shortExprBounds = composeTestRule.onNodeWithTag("expression_container").getUnclippedBoundsInRoot()
+        val shortResultBounds = composeTestRule.onNodeWithTag("result_container").getUnclippedBoundsInRoot()
+        val shortExprHeight = (shortExprBounds.bottom - shortExprBounds.top).value
+
+        // Enter up to 11 digits (triggers continuous SINGLE_LINE GPU scaling)
+        repeat(8) { composeTestRule.onNodeWithTag("key_2").performClick() }
+        composeTestRule.waitForIdle()
+        val scaledExprBounds = composeTestRule.onNodeWithTag("expression_container").getUnclippedBoundsInRoot()
+        val scaledResultBounds = composeTestRule.onNodeWithTag("result_container").getUnclippedBoundsInRoot()
+        val scaledExprHeight = (scaledExprBounds.bottom - scaledExprBounds.top).value
+
+        assertEquals(
+            "Single-line GPU scaling must keep expression_container height invariant",
+            shortExprHeight,
+            scaledExprHeight,
+            0.5f
+        )
+        assertEquals(
+            "Single-line GPU scaling must not bounce result_container vertically",
+            shortResultBounds.top.value,
+            scaledResultBounds.top.value,
+            0.5f
+        )
+    }
+}
+
+@Implements(android.widget.Magnifier::class)
+class ShadowNoOpMagnifier {
+    @Implementation
+    protected fun show(xPosInView: Float, yPosInView: Float) {}
+
+    @Implementation
+    protected fun show(
+        sourceCenterX: Float,
+        sourceCenterY: Float,
+        magnifierCenterX: Float,
+        magnifierCenterY: Float
+    ) {}
+
+    @Implementation
+    protected fun update() {}
+
+    @Implementation
+    protected fun dismiss() {}
 }

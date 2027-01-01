@@ -146,6 +146,25 @@ class ThemeContrastTest {
             memoryFg = ObsidianMemoryFg,
             memoryChipBg = ObsidianMemoryChipBg,
             memoryChipFg = ObsidianMemoryChipFg
+        ),
+        PaletteSnapshot(
+            name = "TactileKeycap",
+            mode = ThemeMode.TACTILE_KEYCAP,
+            background = KeycapBackground,
+            displaySurface = KeycapDisplaySurface,
+            onSurfaceVariant = KeycapOnSurfaceVariant,
+            digitBg = KeycapDigitBg,
+            digitFg = KeycapDigitFg,
+            operatorBg = KeycapOperatorBg,
+            operatorFg = KeycapOperatorFg,
+            equalsBg = KeycapEqualsBg,
+            equalsFg = KeycapEqualsFg,
+            clearBg = KeycapClearBg,
+            clearFg = KeycapClearFg,
+            memoryBg = KeycapMemoryBg,
+            memoryFg = KeycapMemoryFg,
+            memoryChipBg = KeycapMemoryChipBg,
+            memoryChipFg = KeycapMemoryChipFg
         )
     )
 
@@ -213,6 +232,8 @@ class ThemeContrastTest {
         assertContrast("Nordic", "errorContainer", Color(0xFF6B201A), Color(0xFFF2D6D3), 4.5)
         assertContrast("Obsidian", "error", Color(0xFF450A0A), Color(0xFFF87171), 4.5)
         assertContrast("Obsidian", "errorContainer", Color(0xFFF87171), Color(0xFF3A2022), 4.5)
+        assertContrast("TactileKeycap", "error", KeycapOnError, KeycapError, 4.5)
+        assertContrast("TactileKeycap", "errorContainer", KeycapOnErrorContainer, KeycapErrorContainer, 4.5)
     }
 
     private fun assertContrast(palette: String, role: String, fg: Color, bg: Color, minRatio: Double) {

@@ -195,10 +195,10 @@ private data class WelcomeThemeOption(
 )
 
 private val WelcomeThemeOptions = listOf(
-    WelcomeThemeOption(ThemeMode.SYSTEM, R.string.onboarding_theme_default),
     WelcomeThemeOption(ThemeMode.BRAUN, R.string.onboarding_theme_braun),
+    WelcomeThemeOption(ThemeMode.TACTILE_KEYCAP, R.string.onboarding_theme_tactile_keycap),
     WelcomeThemeOption(ThemeMode.NORDIC_SLATE, R.string.onboarding_theme_nordic),
-    WelcomeThemeOption(ThemeMode.OBSIDIAN_AMBER, R.string.onboarding_theme_obsidian)
+    WelcomeThemeOption(ThemeMode.AMOLED, R.string.onboarding_theme_amoled)
 )
 
 /**
@@ -307,72 +307,75 @@ fun WelcomePersonalizeOverlay(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            WelcomeThemeOptions.forEach { option ->
-                                val isSelected = selectedTheme == option.mode ||
-                                    (option.mode == ThemeMode.SYSTEM &&
-                                        selectedTheme != ThemeMode.BRAUN &&
-                                        selectedTheme != ThemeMode.NORDIC_SLATE &&
-                                        selectedTheme != ThemeMode.OBSIDIAN_AMBER)
-                                val swatch = themeSwatchFor(option.mode, systemDark)
-                                val borderColor by animateColorAsState(
-                                    targetValue = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                    },
-                                    label = "welcome_theme_border"
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
-                                    border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 64.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable(role = Role.RadioButton) {
-                                            emitTap()
-                                            onSelectTheme(option.mode)
-                                        }
-                                        .testTag("onboarding_theme_${option.mode.name.lowercase()}")
+                            WelcomeThemeOptions.chunked(2).forEach { rowOptions ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(12.dp)
-                                                    .clip(CircleShape)
-                                                    .background(swatch.canvas)
-                                                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(12.dp)
-                                                    .clip(CircleShape)
-                                                    .background(swatch.equals)
-                                            )
-                                        }
-                                        Text(
-                                            text = stringResource(option.labelRes),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    rowOptions.forEach { option ->
+                                        val isSelected = selectedTheme == option.mode
+                                        val swatch = themeSwatchFor(option.mode, systemDark)
+                                        val borderColor by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                            },
+                                            label = "welcome_theme_border"
                                         )
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surface
+                                            },
+                                            border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 56.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable(role = Role.RadioButton) {
+                                                    emitTap()
+                                                    onSelectTheme(option.mode)
+                                                }
+                                                .testTag("onboarding_theme_${option.mode.name.lowercase()}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(12.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatch.canvas)
+                                                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(12.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatch.equals)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = stringResource(option.labelRes),
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -562,7 +565,7 @@ fun CoachMarkSpotlightOverlay(
         )
     }
 
-    val animatedTargetRect by animateRectAsState(
+    val animatedTargetRectState = animateRectAsState(
         targetValue = localTargetRect ?: Rect.Zero,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -570,7 +573,7 @@ fun CoachMarkSpotlightOverlay(
         ),
         label = "coach_spotlight_rect"
     )
-    val animatedCornerDp by animateDpAsState(
+    val animatedCornerDpState = animateDpAsState(
         targetValue = step.cornerRadius,
         animationSpec = tween(220),
         label = "coach_spotlight_corner"
@@ -607,8 +610,9 @@ fun CoachMarkSpotlightOverlay(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         ) {
             drawRect(color = Color.Black.copy(alpha = 0.62f))
+            val animatedTargetRect = animatedTargetRectState.value
             if (localTargetRect != null && !animatedTargetRect.isEmpty) {
-                val cornerPx = animatedCornerDp.toPx()
+                val cornerPx = animatedCornerDpState.value.toPx()
                 val rectTopLeft = Offset(animatedTargetRect.left, animatedTargetRect.top)
                 val rectSize = Size(
                     animatedTargetRect.width.coerceAtLeast(1f),

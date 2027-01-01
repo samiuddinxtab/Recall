@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,8 +38,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,14 +61,16 @@ import com.example.R
 import com.example.domain.NumberFormatter
 import com.example.domain.SecondaryKeyAction
 import com.example.ui.CalculatorAction
+import com.example.ui.theme.KeycapFaceStyle
+import com.example.ui.theme.LocalCalculatorFonts
 import com.example.ui.theme.LocalCalculatorKeyColors
-import com.example.ui.theme.OutfitFontFamily
 
 /**
- * Flat, borderless tactile calculator keypad.
- * Every keycap renders with zero drop shadow, zero elevation, and zero perimeter borders,
- * using tonal surface separation, generous balanced typography, a snappy press scale with
- * instant fill shift, and immediate touch-down haptics/sound.
+ * Calculator keypad.
+ * Standard themes render flat, borderless tonal keycaps with zero shadow/borders and ripple feedback.
+ * The curated [com.example.domain.ThemeMode.TACTILE_KEYCAP] theme activates 3D extruded squircle
+ * keycaps with gradient faces, top bevel rims, compressing shadows, custom vector operator glyphs,
+ * and ripple-free mechanical press travel.
  */
 @Composable
 fun CalculatorKeypad(
@@ -80,14 +83,29 @@ fun CalculatorKeypad(
     compactHeight: Boolean,
     onAction: (CalculatorAction) -> Unit,
     modifier: Modifier = Modifier,
+    useVectorKeycapGlyphs: Boolean = true,
+    separateDecimalKey: Boolean = false,
     memoryRowTargetModifier: Modifier = Modifier,
     equalsTargetModifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     val tactile = LocalTactileFeedback.current
     val keyColors = LocalCalculatorKeyColors.current
-    val rowSpacing = if (compactHeight) 6.dp else 8.dp
-    val colSpacing = if (compactHeight) 6.dp else 8.dp
+    val fonts = LocalCalculatorFonts.current
+    val keycap3D = keyColors.keycap3D
+    val isKeycapTheme = keycap3D != null
+    val rowSpacing = when {
+        isKeycapTheme -> if (compactHeight) 8.dp else 12.dp
+        compactHeight -> 6.dp
+        else -> 8.dp
+    }
+    val colSpacing = when {
+        isKeycapTheme -> if (compactHeight) 8.dp else 12.dp
+        compactHeight -> 6.dp
+        else -> 8.dp
+    }
+    val keycapSkirtDepth = if (compactHeight) 4.dp else 5.dp
+    val memorySkirtDepth = if (compactHeight) 3.5.dp else 4.dp
     var lastEmptyEqualsTapMillis by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(isCalculationEmpty) {
         if (!isCalculationEmpty) {
@@ -141,24 +159,56 @@ fun CalculatorKeypad(
         val rowKeyHeight = availableKeyHeight / totalRows
         val keyWidth = (maxWidth - colSpacing * 3).coerceAtLeast(0.dp) / 4f
         val minKeyDim = minOf(keyWidth, rowKeyHeight)
-        val squircleCorner = (minKeyDim * 0.30f).coerceIn(14.dp, 28.dp)
+        val squircleCorner = if (isKeycapTheme) {
+            (minKeyDim * 0.34f).coerceIn(18.dp, 30.dp)
+        } else {
+            (minKeyDim * 0.30f).coerceIn(14.dp, 28.dp)
+        }
         val memorySquircleCorner = squircleCorner * MEMORY_KEY_SCALE
 
-        // Regular-weight typography tuned so operators, memory, AC, ( ), and 00 optically match the numbers.
-        val digitValue = minOf(rowKeyHeight.value * 0.56f, keyWidth.value * 0.56f)
-            .coerceIn(if (compactHeight) 32f else 40f, if (compactHeight) 40f else 48f)
-        val operatorValue = (digitValue * 1.12f)
-            .coerceIn(if (compactHeight) 36f else 45f, if (compactHeight) 44f else 54f)
-        val pairGlyphValue = minOf(rowKeyHeight.value * 0.48f, keyWidth.value * 0.44f)
-            .coerceIn(if (compactHeight) 28f else 36f, if (compactHeight) 36f else 42f)
+        // Optically calibrated Google Sans Flex typography:
+        // In Google Sans Flex v6.000, digits span ~1464/2000 UPEM while + − × ÷ = span only 534–964/2000
+        // and sit ~96/2000 below digit midline; enlarging operators by 1.42x with the lighter `fonts.operator`
+        // weight ramp and +0.048em optical lift aligns their height, stroke width, and center with 0–9.
+        val digitValue = if (isKeycapTheme) {
+            (minOf(rowKeyHeight.value * 0.54f, keyWidth.value * 0.54f))
+                .coerceIn(if (compactHeight) 28f else 36f, if (compactHeight) 38f else 44f)
+        } else {
+            minOf(rowKeyHeight.value * 0.56f, keyWidth.value * 0.56f)
+                .coerceIn(if (compactHeight) 32f else 40f, if (compactHeight) 40f else 48f)
+        }
+        val maxOperatorFit = (minKeyDim.value * 0.88f).coerceAtLeast(digitValue * 1.15f)
+        val operatorValue = (digitValue * OPERATOR_SCALE_FACTOR)
+            .coerceIn(
+                if (compactHeight) (if (isKeycapTheme) 38f else 42f) else (if (isKeycapTheme) 48f else 54f),
+                maxOperatorFit.coerceAtMost(if (compactHeight) 56f else 68f)
+            )
+        // `%` already spans 1516/2000 tall and 1660/2000 wide, so keep it near digit height.
+        val percentValue = (digitValue * 1.03f)
+            .coerceIn(
+                if (compactHeight) (if (isKeycapTheme) 29f else 33f) else (if (isKeycapTheme) 37f else 41f),
+                if (compactHeight) 40f else 49f
+            )
+        val pairGlyphValue = if (isKeycapTheme) {
+            minOf(rowKeyHeight.value * 0.44f, keyWidth.value * 0.42f)
+                .coerceIn(if (compactHeight) 24f else 32f, if (compactHeight) 34f else 38f)
+        } else {
+            minOf(rowKeyHeight.value * 0.48f, keyWidth.value * 0.44f)
+                .coerceIn(if (compactHeight) 28f else 36f, if (compactHeight) 36f else 42f)
+        }
         val decimalLegendValue = (digitValue * 0.84f)
-            .coerceIn(if (compactHeight) 26f else 34f, if (compactHeight) 34f else 42f)
+            .coerceIn(
+                if (compactHeight) (if (isKeycapTheme) 24f else 26f) else (if (isKeycapTheme) 32f else 34f),
+                if (compactHeight) 34f else 42f
+            )
 
         val digitFontSize = (digitValue * keyScaleFactor).sp
         val operatorFontSize = (operatorValue * keyScaleFactor).sp
+        val percentFontSize = (percentValue * keyScaleFactor).sp
         val pairGlyphFontSize = (pairGlyphValue * keyScaleFactor).sp
         val decimalLegendSize = (decimalLegendValue * keyScaleFactor).sp
-        val backspaceIconSize = (digitValue * 0.82f).dp
+        val backspaceIconSize = (digitValue * if (isKeycapTheme) 0.76f else 0.82f).dp
+        val shadowColor = keycap3D?.shadowColor ?: Color.Black
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -178,6 +228,13 @@ fun CalculatorKeypad(
                     tag = "key_mc",
                     fontSize = pairGlyphFontSize,
                     cornerRadius = memorySquircleCorner,
+                    keycapStyle = keycap3D?.memory,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.MEMORY_CLEAR,
+                    skirtDepth = memorySkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.MemoryClear) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -188,6 +245,13 @@ fun CalculatorKeypad(
                     tag = "key_m_plus",
                     fontSize = pairGlyphFontSize,
                     cornerRadius = memorySquircleCorner,
+                    keycapStyle = keycap3D?.memory,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.MEMORY_ADD,
+                    skirtDepth = memorySkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.MemoryAdd) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -198,6 +262,13 @@ fun CalculatorKeypad(
                     tag = "key_m_minus",
                     fontSize = pairGlyphFontSize,
                     cornerRadius = memorySquircleCorner,
+                    keycapStyle = keycap3D?.memory,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.MEMORY_MINUS,
+                    skirtDepth = memorySkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.MemorySubtract) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -208,6 +279,13 @@ fun CalculatorKeypad(
                     tag = "key_mr",
                     fontSize = pairGlyphFontSize,
                     cornerRadius = memorySquircleCorner,
+                    keycapStyle = keycap3D?.memory,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.MEMORY_RECALL,
+                    skirtDepth = memorySkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.MemoryRecall) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -231,6 +309,13 @@ fun CalculatorKeypad(
                     letterSpacing = if (showAllClear) (-1.0).sp else TextUnit.Unspecified,
                     fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.clear,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = if (showAllClear) KeycapGlyph.ALL_CLEAR else KeycapGlyph.CLEAR,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.ClearAll) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -246,6 +331,13 @@ fun CalculatorKeypad(
                             fontSize = digitFontSize,
                             fontWeight = FontWeight.Normal,
                             cornerRadius = squircleCorner,
+                            keycapStyle = keycap3D?.utility,
+                            keycapShadowColor = shadowColor,
+                            keycapGlyph = KeycapGlyph.PARENTHESES,
+                            skirtDepth = keycapSkirtDepth,
+                            hapticsEnabled = hapticsEnabled,
+                            soundEnabled = soundEnabled,
+                            useVectorGlyphs = useVectorKeycapGlyphs,
                             onPressDown = triggerAccentTap,
                             onClick = { onAction(CalculatorAction.Parenthesis) },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -262,6 +354,13 @@ fun CalculatorKeypad(
                             letterSpacing = (-1.4).sp,
                             fontWeight = FontWeight.Normal,
                             cornerRadius = squircleCorner,
+                            keycapStyle = keycap3D?.utility,
+                            keycapShadowColor = shadowColor,
+                            keycapGlyph = KeycapGlyph.PLUS_MINUS,
+                            skirtDepth = keycapSkirtDepth,
+                            hapticsEnabled = hapticsEnabled,
+                            soundEnabled = soundEnabled,
+                            useVectorGlyphs = useVectorKeycapGlyphs,
                             onPressDown = triggerAccentTap,
                             onClick = { onAction(CalculatorAction.ToggleSign) },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -274,9 +373,16 @@ fun CalculatorKeypad(
                     tag = "key_percent",
                     containerColor = keyColors.utilityContainer,
                     contentColor = keyColors.utilityContent,
-                    fontSize = operatorFontSize,
+                    fontSize = percentFontSize,
                     fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.utility,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.PERCENT,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Percent) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -289,7 +395,16 @@ fun CalculatorKeypad(
                     contentColor = keyColors.operatorContent,
                     fontSize = operatorFontSize,
                     fontWeight = FontWeight.Normal,
+                    textFontFamily = fonts.operator,
+                    textOpticalOffsetYFraction = OPERATOR_OPTICAL_LIFT_EM,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.operator,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.DIVIDE,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_DIVIDE)) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -303,9 +418,9 @@ fun CalculatorKeypad(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                DigitKey('7', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('8', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('9', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('7', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('8', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('9', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
                 CalcKeyButton(
                     label = stringResource(R.string.key_multiply),
                     contentDesc = stringResource(R.string.cd_key_multiply),
@@ -314,7 +429,16 @@ fun CalculatorKeypad(
                     contentColor = keyColors.operatorContent,
                     fontSize = operatorFontSize,
                     fontWeight = FontWeight.Normal,
+                    textFontFamily = fonts.operator,
+                    textOpticalOffsetYFraction = OPERATOR_OPTICAL_LIFT_EM,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.operator,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.MULTIPLY,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_MULTIPLY)) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -328,9 +452,9 @@ fun CalculatorKeypad(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                DigitKey('4', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('5', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('6', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('4', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('5', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('6', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
                 CalcKeyButton(
                     label = stringResource(R.string.key_subtract),
                     contentDesc = stringResource(R.string.cd_key_subtract),
@@ -339,7 +463,16 @@ fun CalculatorKeypad(
                     contentColor = keyColors.operatorContent,
                     fontSize = operatorFontSize,
                     fontWeight = FontWeight.Normal,
+                    textFontFamily = fonts.operator,
+                    textOpticalOffsetYFraction = OPERATOR_OPTICAL_LIFT_EM,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.operator,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.MINUS,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_MINUS)) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -353,9 +486,9 @@ fun CalculatorKeypad(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                DigitKey('1', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('2', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
-                DigitKey('3', digitFontSize, squircleCorner, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('1', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('2', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
+                DigitKey('3', digitFontSize, squircleCorner, keycap3D?.digit, shadowColor, keycapSkirtDepth, hapticsEnabled, soundEnabled, useVectorKeycapGlyphs, triggerTap, onAction, Modifier.weight(1f).fillMaxHeight())
                 CalcKeyButton(
                     label = stringResource(R.string.key_add),
                     contentDesc = stringResource(R.string.cd_key_add),
@@ -364,82 +497,144 @@ fun CalculatorKeypad(
                     contentColor = keyColors.operatorContent,
                     fontSize = operatorFontSize,
                     fontWeight = FontWeight.Normal,
+                    textFontFamily = fonts.operator,
+                    textOpticalOffsetYFraction = OPERATOR_OPTICAL_LIFT_EM,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.operator,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.PLUS,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = { onAction(CalculatorAction.Operator(NumberFormatter.CHAR_PLUS)) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }
 
-            // Row 5: 00 | 0 (long-press decimal) | ⌫ (long-press clears) | =
+            // Row 5: [00 | 0 (long-press decimal)] OR [0 | .] | ⌫ (long-press clears) | =
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(colSpacing)
             ) {
-                CalcKeyButton(
-                    label = stringResource(R.string.key_double_zero),
-                    contentDesc = stringResource(R.string.cd_key_double_zero),
-                    tag = "key_00",
-                    containerColor = keyColors.digitContainer,
-                    contentColor = keyColors.digitContent,
-                    fontSize = digitFontSize,
-                    letterSpacing = (-2.0).sp,
-                    fontWeight = FontWeight.Normal,
-                    cornerRadius = squircleCorner,
-                    onPressDown = triggerTap,
-                    onClick = { onAction(CalculatorAction.DoubleZero) },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                CalcKeyButton(
-                    label = null,
-                    contentDesc = stringResource(R.string.cd_key_zero_decimal),
-                    tag = "key_0",
-                    containerColor = keyColors.digitContainer,
-                    contentColor = keyColors.digitContent,
-                    fontSize = digitFontSize,
-                    fontWeight = FontWeight.Normal,
-                    cornerRadius = squircleCorner,
-                    onPressDown = triggerTap,
-                    onClick = { onAction(CalculatorAction.Digit('0')) },
-                    onLongClickLabel = stringResource(R.string.cd_key_decimal),
-                    onLongClick = {
-                        triggerFeedback(TactileEffect.HEAVY_CLICK, false)
-                        onAction(CalculatorAction.Decimal)
-                    },
-                    iconContent = {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Text(
-                                text = "0",
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = digitFontSize,
-                                color = keyColors.digitContent,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.align(Alignment.Center)
-                            )
-                            Text(
-                                text = decimalSeparator.toString(),
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = decimalLegendSize,
-                                lineHeight = decimalLegendSize * 0.72f,
-                                color = keyColors.digitContent.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(
-                                        end = if (compactHeight) 10.dp else 13.dp,
-                                        bottom = if (compactHeight) 6.dp else 8.dp
-                                    )
-                            )
-                        }
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
+                if (separateDecimalKey) {
+                    DigitKey(
+                        digit = '0',
+                        fontSize = digitFontSize,
+                        cornerRadius = squircleCorner,
+                        keycapStyle = keycap3D?.digit,
+                        keycapShadowColor = shadowColor,
+                        skirtDepth = keycapSkirtDepth,
+                        hapticsEnabled = hapticsEnabled,
+                        soundEnabled = soundEnabled,
+                        useVectorGlyphs = useVectorKeycapGlyphs,
+                        onPressDown = triggerTap,
+                        onAction = onAction,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    CalcKeyButton(
+                        label = decimalSeparator.toString(),
+                        contentDesc = stringResource(R.string.cd_key_decimal),
+                        tag = "key_decimal",
+                        containerColor = keyColors.digitContainer,
+                        contentColor = keyColors.digitContent,
+                        fontSize = digitFontSize,
+                        fontWeight = FontWeight.Normal,
+                        cornerRadius = squircleCorner,
+                        keycapStyle = keycap3D?.digit,
+                        keycapShadowColor = shadowColor,
+                        keycapGlyph = KeycapGlyph.DECIMAL,
+                        decimalSeparatorLegend = decimalSeparator,
+                        skirtDepth = keycapSkirtDepth,
+                        hapticsEnabled = hapticsEnabled,
+                        soundEnabled = soundEnabled,
+                        useVectorGlyphs = useVectorKeycapGlyphs,
+                        onPressDown = triggerTap,
+                        onClick = { onAction(CalculatorAction.Decimal) },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                } else {
+                    CalcKeyButton(
+                        label = stringResource(R.string.key_double_zero),
+                        contentDesc = stringResource(R.string.cd_key_double_zero),
+                        tag = "key_00",
+                        containerColor = keyColors.digitContainer,
+                        contentColor = keyColors.digitContent,
+                        fontSize = digitFontSize,
+                        letterSpacing = (-2.0).sp,
+                        fontWeight = FontWeight.Normal,
+                        cornerRadius = squircleCorner,
+                        keycapStyle = keycap3D?.digit,
+                        keycapShadowColor = shadowColor,
+                        keycapGlyph = KeycapGlyph.DOUBLE_ZERO,
+                        skirtDepth = keycapSkirtDepth,
+                        hapticsEnabled = hapticsEnabled,
+                        soundEnabled = soundEnabled,
+                        useVectorGlyphs = useVectorKeycapGlyphs,
+                        onPressDown = triggerTap,
+                        onClick = { onAction(CalculatorAction.DoubleZero) },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    CalcKeyButton(
+                        label = null,
+                        contentDesc = stringResource(R.string.cd_key_zero_decimal),
+                        tag = "key_0",
+                        containerColor = keyColors.digitContainer,
+                        contentColor = keyColors.digitContent,
+                        fontSize = digitFontSize,
+                        fontWeight = FontWeight.Normal,
+                        cornerRadius = squircleCorner,
+                        keycapStyle = keycap3D?.digit,
+                        keycapShadowColor = shadowColor,
+                        keycapGlyph = KeycapGlyph.ZERO,
+                        decimalSeparatorLegend = decimalSeparator,
+                        skirtDepth = keycapSkirtDepth,
+                        hapticsEnabled = hapticsEnabled,
+                        soundEnabled = soundEnabled,
+                        useVectorGlyphs = useVectorKeycapGlyphs,
+                        onPressDown = triggerTap,
+                        onClick = { onAction(CalculatorAction.Digit('0')) },
+                        onLongClickLabel = stringResource(R.string.cd_key_decimal),
+                        onLongClick = {
+                            triggerFeedback(TactileEffect.HEAVY_CLICK, false)
+                            onAction(CalculatorAction.Decimal)
+                        },
+                        iconContent = {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = "0",
+                                    fontFamily = fonts.keycap,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = digitFontSize,
+                                    color = keyColors.digitContent,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.align(Alignment.Center)
+                                )
+                                Text(
+                                    text = decimalSeparator.toString(),
+                                    fontFamily = fonts.keycap,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = decimalLegendSize,
+                                    lineHeight = decimalLegendSize * 0.72f,
+                                    color = keyColors.digitContent.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(
+                                            end = if (compactHeight) 10.dp else 13.dp,
+                                            bottom = if (compactHeight) 6.dp else 8.dp
+                                        )
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
                 CalcKeyButton(
                     label = null,
                     contentDesc = stringResource(R.string.cd_key_backspace),
@@ -449,6 +644,13 @@ fun CalculatorKeypad(
                     fontSize = digitFontSize,
                     fontWeight = FontWeight.Normal,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.digit,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.BACKSPACE,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerTap,
                     onClick = { onAction(CalculatorAction.Backspace) },
                     onLongClickLabel = stringResource(R.string.cd_key_all_clear),
@@ -478,7 +680,16 @@ fun CalculatorKeypad(
                     contentColor = keyColors.equalsContent,
                     fontSize = operatorFontSize,
                     fontWeight = FontWeight.Normal,
+                    textFontFamily = fonts.operator,
+                    textOpticalOffsetYFraction = OPERATOR_OPTICAL_LIFT_EM,
                     cornerRadius = squircleCorner,
+                    keycapStyle = keycap3D?.equals,
+                    keycapShadowColor = shadowColor,
+                    keycapGlyph = KeycapGlyph.EQUALS,
+                    skirtDepth = keycapSkirtDepth,
+                    hapticsEnabled = hapticsEnabled,
+                    soundEnabled = soundEnabled,
+                    useVectorGlyphs = useVectorKeycapGlyphs,
                     onPressDown = triggerAccentTap,
                     onClick = {
                         if (currentIsEmpty) {
@@ -510,8 +721,10 @@ fun CalculatorKeypad(
 private const val DOUBLE_TAP_WINDOW_MS = 420L
 private const val MEMORY_KEY_SCALE = 0.95f
 private const val PRESSED_KEY_SCALE = 0.955f
-private const val PRESS_DOWN_DURATION_MS = 60
-private const val PRESS_UP_DURATION_MS = 110
+private const val PRESS_DOWN_DURATION_MS = 55
+private const val PRESS_UP_DURATION_MS = 165
+private const val OPERATOR_SCALE_FACTOR = 1.42f
+private const val OPERATOR_OPTICAL_LIFT_EM = 0.048f
 
 @Composable
 private fun MemoryKeyCell(
@@ -520,6 +733,13 @@ private fun MemoryKeyCell(
     tag: String,
     fontSize: TextUnit,
     cornerRadius: Dp,
+    keycapStyle: KeycapFaceStyle?,
+    keycapShadowColor: Color,
+    keycapGlyph: KeycapGlyph,
+    skirtDepth: Dp,
+    hapticsEnabled: Boolean,
+    soundEnabled: Boolean,
+    useVectorGlyphs: Boolean,
     onPressDown: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -539,6 +759,13 @@ private fun MemoryKeyCell(
             letterSpacing = (-1.0).sp,
             fontWeight = FontWeight.Normal,
             cornerRadius = cornerRadius,
+            keycapStyle = keycapStyle,
+            keycapShadowColor = keycapShadowColor,
+            keycapGlyph = keycapGlyph,
+            skirtDepth = skirtDepth,
+            hapticsEnabled = hapticsEnabled,
+            soundEnabled = soundEnabled,
+            useVectorGlyphs = useVectorGlyphs,
             onPressDown = onPressDown,
             onClick = onClick,
             modifier = Modifier.fillMaxSize(MEMORY_KEY_SCALE)
@@ -551,6 +778,12 @@ private fun DigitKey(
     digit: Char,
     fontSize: TextUnit,
     cornerRadius: Dp,
+    keycapStyle: KeycapFaceStyle?,
+    keycapShadowColor: Color,
+    skirtDepth: Dp,
+    hapticsEnabled: Boolean,
+    soundEnabled: Boolean,
+    useVectorGlyphs: Boolean,
     onPressDown: () -> Unit,
     onAction: (CalculatorAction) -> Unit,
     modifier: Modifier = Modifier
@@ -565,6 +798,13 @@ private fun DigitKey(
         fontSize = fontSize,
         fontWeight = FontWeight.Normal,
         cornerRadius = cornerRadius,
+        keycapStyle = keycapStyle,
+        keycapShadowColor = keycapShadowColor,
+        keycapGlyph = KeycapGlyph.forDigit(digit),
+        skirtDepth = skirtDepth,
+        hapticsEnabled = hapticsEnabled,
+        soundEnabled = soundEnabled,
+        useVectorGlyphs = useVectorGlyphs,
         onPressDown = onPressDown,
         onClick = { onAction(CalculatorAction.Digit(digit)) },
         modifier = modifier
@@ -585,11 +825,50 @@ private fun CalcKeyButton(
     onPressDown: () -> Unit,
     onClick: () -> Unit,
     letterSpacing: TextUnit = TextUnit.Unspecified,
+    keycapStyle: KeycapFaceStyle? = null,
+    keycapShadowColor: Color = Color.Black,
+    keycapGlyph: KeycapGlyph? = null,
+    decimalSeparatorLegend: Char? = null,
+    skirtDepth: Dp = 5.dp,
+    hapticsEnabled: Boolean = true,
+    soundEnabled: Boolean = false,
+    useVectorGlyphs: Boolean = true,
     onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     iconContent: (@Composable () -> Unit)? = null,
+    textFontFamily: FontFamily? = null,
+    textOpticalOffsetYFraction: Float = 0f,
     modifier: Modifier = Modifier
 ) {
+    if (keycapStyle != null) {
+        TactileKeycapButton(
+            style = keycapStyle,
+            shadowColor = keycapShadowColor,
+            label = label,
+            contentDesc = contentDesc,
+            tag = tag,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            cornerRadius = cornerRadius,
+            skirtDepth = skirtDepth,
+            hapticsEnabled = hapticsEnabled,
+            soundEnabled = soundEnabled,
+            useVectorGlyphs = useVectorGlyphs,
+            onPressDown = onPressDown,
+            onClick = onClick,
+            letterSpacing = letterSpacing,
+            glyph = keycapGlyph,
+            decimalSeparatorLegend = decimalSeparatorLegend,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+            iconContent = iconContent,
+            textFontFamily = textFontFamily,
+            textOpticalOffsetYFraction = textOpticalOffsetYFraction,
+            modifier = modifier
+        )
+        return
+    }
+    val fonts = LocalCalculatorFonts.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val currentOnPressDown by rememberUpdatedState(onPressDown)
@@ -610,7 +889,7 @@ private fun CalcKeyButton(
         }
     }
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) PRESSED_KEY_SCALE else 1f,
         animationSpec = tween(
             durationMillis = if (isPressed) PRESS_DOWN_DURATION_MS else PRESS_UP_DURATION_MS,
@@ -626,25 +905,39 @@ private fun CalcKeyButton(
             minOf(containerColor.red, containerColor.green, containerColor.blue)
         val isSaturatedAccent = !isLightFill && chroma > 0.22f
         when {
-            isLightFill -> lerp(containerColor, Color.Black, 0.09f)
+            isLightFill -> lerp(containerColor, Color.Black, 0.06f)
             isSaturatedAccent -> if (isDarkCanvas) {
-                lerp(containerColor, Color.White, 0.14f)
+                lerp(containerColor, Color.White, 0.10f)
             } else {
-                lerp(containerColor, Color.Black, 0.14f)
+                lerp(containerColor, Color.Black, 0.10f)
             }
-            else -> lerp(containerColor, Color.White, 0.13f)
+            else -> lerp(containerColor, Color.White, 0.09f)
         }
     }
 
-    val activeFill = if (isPressed) pressedFill else containerColor
+    // Smooth tonal fill transition synchronized with scale (zero abrupt blink or double-ripple flash).
+    val animatedFillState = animateColorAsState(
+        targetValue = if (isPressed) pressedFill else containerColor,
+        animationSpec = tween(
+            durationMillis = if (isPressed) PRESS_DOWN_DURATION_MS else PRESS_UP_DURATION_MS,
+            easing = FastOutSlowInEasing
+        ),
+        label = "key_fill"
+    )
+
+    val roundedShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     Surface(
         modifier = modifier
-            .scale(scale)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             .testTag(tag)
             .semantics { contentDescription = contentDesc },
-        shape = RoundedCornerShape(cornerRadius),
-        color = activeFill,
+        shape = roundedShape,
+        color = Color.Transparent,
         contentColor = contentColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
@@ -652,9 +945,12 @@ private fun CalcKeyButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .drawBehind {
+                    drawRect(color = animatedFillState.value)
+                }
                 .combinedClickable(
                     interactionSource = interactionSource,
-                    indication = ripple(bounded = true, color = contentColor.copy(alpha = 0.10f)),
+                    indication = null,
                     role = Role.Button,
                     onClick = {
                         // Fallback for semantic-only TalkBack activations that bypass PressInteraction.
@@ -675,14 +971,21 @@ private fun CalcKeyButton(
             } else if (label != null) {
                 Text(
                     text = label,
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = textFontFamily ?: fonts.keycap,
                     fontWeight = fontWeight,
                     fontSize = fontSize,
                     letterSpacing = letterSpacing,
                     color = contentColor,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Clip
+                    overflow = TextOverflow.Clip,
+                    modifier = if (textOpticalOffsetYFraction != 0f) {
+                        Modifier.graphicsLayer {
+                            translationY = -(fontSize.toPx() * textOpticalOffsetYFraction)
+                        }
+                    } else {
+                        Modifier
+                    }
                 )
             }
         }

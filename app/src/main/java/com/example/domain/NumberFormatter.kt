@@ -20,6 +20,8 @@ object NumberFormatter {
     const val CHAR_OPEN_PAREN = '('
     const val CHAR_CLOSE_PAREN = ')'
     const val CHAR_DOT = '.'
+    const val CHAR_HAIR_SPACE = '\u200A'
+    const val CHAR_ZERO_WIDTH_SPACE = '\u200B'
 
     private val DISPLAY_MATH_CONTEXT = MathContext(12, RoundingMode.HALF_UP)
     private val SCIENTIFIC_HIGH_THRESHOLD = BigDecimal("1E12")
@@ -32,6 +34,31 @@ object NumberFormatter {
         val groupingSeparator: Char?,
         val useIndianGrouping: Boolean = false
     )
+
+    data class FormattedExpressionMapping(
+        val formatted: String,
+        val display: String,
+        val canonicalToFormatted: IntArray,
+        val formattedToCanonical: IntArray,
+        val formattedToDisplay: IntArray,
+        val displayToFormatted: IntArray
+    ) {
+        fun canonicalRangeToFormatted(start: Int, end: Int): Pair<Int, Int> {
+            val s = start.coerceIn(0, canonicalToFormatted.lastIndex)
+            val e = end.coerceIn(0, canonicalToFormatted.lastIndex)
+            val lo = minOf(s, e)
+            val hi = maxOf(s, e)
+            return canonicalToFormatted[lo] to canonicalToFormatted[hi]
+        }
+
+        fun formattedRangeToCanonical(start: Int, end: Int): Pair<Int, Int> {
+            val s = start.coerceIn(0, formattedToCanonical.lastIndex)
+            val e = end.coerceIn(0, formattedToCanonical.lastIndex)
+            val lo = minOf(s, e)
+            val hi = maxOf(s, e)
+            return formattedToCanonical[lo] to formattedToCanonical[hi]
+        }
+    }
 
     /**
      * Resolves the effective decimal and thousands separator for the given style and locale.
@@ -95,10 +122,10 @@ object NumberFormatter {
         val formattedPlain = if (precision.fixedScale != null) {
             val scaled = normalized.setScale(precision.fixedScale, RoundingMode.HALF_UP)
             if (scaled.compareTo(BigDecimal.ZERO) == 0) {
-                if (precision.stripTrailingZeros || precision.fixedScale == 0) {
+                return if (precision.stripTrailingZeros || precision.fixedScale == 0) {
                     "0"
                 } else {
-                    "0.${"0".repeat(precision.fixedScale)}"
+                    "0${symbols.decimalSeparator}${"0".repeat(precision.fixedScale)}"
                 }
             } else if (precision.stripTrailingZeros) {
                 scaled.stripTrailingZeros().toPlainString()
@@ -158,6 +185,221 @@ object NumberFormatter {
             }
         }
         return out.toString()
+    }
+
+    /**
+     * Enhances an already separator-formatted expression for display rendering by adding thin
+     * hair spaces around binary operators (`+`, `−`, `×`, `÷`) and a zero-width break hint
+     * immediately before each binary operator so multi-line wrapping prefers breaking before
+     * operators rather than mid-number. Unary minus (`−5`, `(−5)`, `5×−3`) is left tight.
+     *
+     * Canonical storage, clipboard copy/share, and math evaluation remain completely untouched.
+     */
+    fun formatExpressionForDisplay(formattedExpression: String): String {
+        if (formattedExpression.isEmpty()) return ""
+        val out = StringBuilder(formattedExpression.length + 12)
+        var prevSignificant: Char? = null
+        for (i in formattedExpression.indices) {
+            val ch = formattedExpression[i]
+            val isOperator = ch == CHAR_PLUS || ch == CHAR_MINUS || ch == CHAR_MULTIPLY || ch == CHAR_DIVIDE
+            val prevIsOperandEnd = prevSignificant != null && (
+                prevSignificant.isDigit() || prevSignificant == CHAR_CLOSE_PAREN || prevSignificant == CHAR_PERCENT
+                )
+            if (isOperator && prevIsOperandEnd) {
+                out.append(CHAR_ZERO_WIDTH_SPACE)
+                out.append(CHAR_HAIR_SPACE)
+                out.append(ch)
+                out.append(CHAR_HAIR_SPACE)
+            } else {
+                out.append(ch)
+            }
+            if (ch != CHAR_HAIR_SPACE && ch != CHAR_ZERO_WIDTH_SPACE) {
+                prevSignificant = ch
+            }
+        }
+        return out.toString()
+    }
+
+    /**
+     * Produces both the separator-formatted string ([FormattedExpressionMapping.formatted]),
+     * the visual display string with binary-operator hair spaces and break hints
+     * ([FormattedExpressionMapping.display]), and monotonic character offset mappings across
+     * canonical, formatted, and display indices for cursor placement & text selection.
+     */
+    fun formatExpressionWithMapping(
+        canonicalExpression: String,
+        separatorStyle: SeparatorStyle = SeparatorStyle.INDIAN,
+        locale: Locale = Locale.getDefault()
+    ): FormattedExpressionMapping {
+        if (canonicalExpression.isEmpty()) {
+            val emptyInt = intArrayOf(0)
+            return FormattedExpressionMapping(
+                formatted = "",
+                display = "",
+                canonicalToFormatted = emptyInt,
+                formattedToCanonical = emptyInt,
+                formattedToDisplay = emptyInt,
+                displayToFormatted = emptyInt
+            )
+        }
+
+        val symbols = resolveSymbols(separatorStyle, locale)
+        val formattedOut = StringBuilder(canonicalExpression.length + 12)
+        val canonicalToFormatted = IntArray(canonicalExpression.length + 1)
+        val formattedToCanonicalList = ArrayList<Int>(canonicalExpression.length + 12)
+
+        var i = 0
+        while (i < canonicalExpression.length) {
+            val ch = canonicalExpression[i]
+            if (ch.isDigit() || ch == CHAR_DOT) {
+                val start = i
+                while (i < canonicalExpression.length &&
+                    (canonicalExpression[i].isDigit() || canonicalExpression[i] == CHAR_DOT)
+                ) {
+                    i++
+                }
+                val numToken = canonicalExpression.substring(start, i)
+                appendNumberTokenWithMapping(
+                    numToken = numToken,
+                    symbols = symbols,
+                    canonicalStart = start,
+                    canonicalToFormatted = canonicalToFormatted,
+                    formattedToCanonicalList = formattedToCanonicalList,
+                    formattedOut = formattedOut
+                )
+            } else if (ch == 'E' && i + 1 < canonicalExpression.length &&
+                (canonicalExpression[i + 1] == '+' || canonicalExpression[i + 1] == '-' ||
+                    canonicalExpression[i + 1] == CHAR_MINUS || canonicalExpression[i + 1].isDigit())
+            ) {
+                canonicalToFormatted[i] = formattedOut.length
+                formattedOut.append('E')
+                formattedToCanonicalList.add(i)
+                i++
+                if (i < canonicalExpression.length &&
+                    (canonicalExpression[i] == '+' || canonicalExpression[i] == '-' || canonicalExpression[i] == CHAR_MINUS)
+                ) {
+                    canonicalToFormatted[i] = formattedOut.length
+                    formattedOut.append(if (canonicalExpression[i] == CHAR_MINUS) '-' else canonicalExpression[i])
+                    formattedToCanonicalList.add(i)
+                    i++
+                }
+                while (i < canonicalExpression.length && canonicalExpression[i].isDigit()) {
+                    canonicalToFormatted[i] = formattedOut.length
+                    formattedOut.append(canonicalExpression[i])
+                    formattedToCanonicalList.add(i)
+                    i++
+                }
+            } else {
+                canonicalToFormatted[i] = formattedOut.length
+                formattedOut.append(ch)
+                formattedToCanonicalList.add(i)
+                i++
+            }
+        }
+        canonicalToFormatted[canonicalExpression.length] = formattedOut.length
+        formattedToCanonicalList.add(canonicalExpression.length)
+
+        val formatted = formattedOut.toString()
+        val formattedToCanonical = formattedToCanonicalList.toIntArray()
+
+        // Pass 2: formatted -> display (binary-operator hair spaces and break hints)
+        val displayOut = StringBuilder(formatted.length + 12)
+        val formattedToDisplay = IntArray(formatted.length + 1)
+        val displayToFormattedList = ArrayList<Int>(formatted.length + 16)
+        var prevSignificant: Char? = null
+
+        for (fIdx in formatted.indices) {
+            val ch = formatted[fIdx]
+            val isOperator = ch == CHAR_PLUS || ch == CHAR_MINUS || ch == CHAR_MULTIPLY || ch == CHAR_DIVIDE
+            val prevIsOperandEnd = prevSignificant != null && (
+                prevSignificant.isDigit() || prevSignificant == CHAR_CLOSE_PAREN || prevSignificant == CHAR_PERCENT
+                )
+            formattedToDisplay[fIdx] = displayOut.length
+            if (isOperator && prevIsOperandEnd) {
+                displayOut.append(CHAR_ZERO_WIDTH_SPACE)
+                displayToFormattedList.add(fIdx)
+                displayOut.append(CHAR_HAIR_SPACE)
+                displayToFormattedList.add(fIdx)
+                displayOut.append(ch)
+                displayToFormattedList.add(fIdx)
+                displayOut.append(CHAR_HAIR_SPACE)
+                displayToFormattedList.add(fIdx + 1)
+            } else {
+                displayOut.append(ch)
+                displayToFormattedList.add(fIdx)
+            }
+            if (ch != CHAR_HAIR_SPACE && ch != CHAR_ZERO_WIDTH_SPACE) {
+                prevSignificant = ch
+            }
+        }
+        formattedToDisplay[formatted.length] = displayOut.length
+        displayToFormattedList.add(formatted.length)
+
+        return FormattedExpressionMapping(
+            formatted = formatted,
+            display = displayOut.toString(),
+            canonicalToFormatted = canonicalToFormatted,
+            formattedToCanonical = formattedToCanonical,
+            formattedToDisplay = formattedToDisplay,
+            displayToFormatted = displayToFormattedList.toIntArray()
+        )
+    }
+
+    /**
+     * Strips invisible line-break hints and normalizes hair-spaced display operators into clean,
+     * human-readable clipboard text suitable for Copy or Share actions.
+     */
+    fun cleanForClipboard(text: String): String {
+        if (text.isEmpty()) return ""
+        return text
+            .replace(CHAR_ZERO_WIDTH_SPACE.toString(), "")
+            .replace(CHAR_HAIR_SPACE, ' ')
+    }
+
+    private fun appendNumberTokenWithMapping(
+        numToken: String,
+        symbols: Symbols,
+        canonicalStart: Int,
+        canonicalToFormatted: IntArray,
+        formattedToCanonicalList: MutableList<Int>,
+        formattedOut: StringBuilder
+    ) {
+        val dotIndex = numToken.indexOf(CHAR_DOT)
+        val intLen = if (dotIndex >= 0) dotIndex else numToken.length
+        val groupSep = symbols.groupingSeparator
+        val useGrouping = groupSep != null && intLen > 3
+
+        for (d in 0 until intLen) {
+            val canonIdx = canonicalStart + d
+            val insertGroupingBefore = useGrouping && d > 0 && if (symbols.useIndianGrouping) {
+                val lastThreeStart = intLen - 3
+                d == lastThreeStart || (d < lastThreeStart && (lastThreeStart - d) % 2 == 0)
+            } else {
+                (intLen - d) % 3 == 0
+            }
+
+            canonicalToFormatted[canonIdx] = formattedOut.length
+            if (insertGroupingBefore) {
+                formattedOut.append(groupSep)
+                formattedToCanonicalList.add(canonIdx)
+            }
+            formattedOut.append(numToken[d])
+            formattedToCanonicalList.add(canonIdx)
+        }
+
+        if (dotIndex >= 0) {
+            val dotCanonIdx = canonicalStart + dotIndex
+            canonicalToFormatted[dotCanonIdx] = formattedOut.length
+            formattedOut.append(symbols.decimalSeparator)
+            formattedToCanonicalList.add(dotCanonIdx)
+
+            for (f in (dotIndex + 1) until numToken.length) {
+                val canonIdx = canonicalStart + f
+                canonicalToFormatted[canonIdx] = formattedOut.length
+                formattedOut.append(numToken[f])
+                formattedToCanonicalList.add(canonIdx)
+            }
+        }
     }
 
     /**
@@ -276,6 +518,8 @@ object NumberFormatter {
             .replace('—', CHAR_MINUS)
             .replace('\u00A0', ' ')
             .replace('\u2009', ' ')
+            .replace(CHAR_HAIR_SPACE, ' ')
+            .replace(CHAR_ZERO_WIDTH_SPACE.toString(), "")
         val pre = replaceContextualMultiply(basePre)
 
         // Keep digits, separators (.,), operators, parentheses, percent, and valid scientific 'E±digits'

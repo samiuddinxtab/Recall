@@ -39,15 +39,16 @@
 
 | Surface | Gesture | Action & Edge-Case Behavior |
 | :--- | :--- | :--- |
-| **Display Card** (`calculator_display_surface`) | Swipe down (`> 48.dp`) | Opens History (`onSwipeDownOpenHistory`) |
-| **Display Card** | Long press | Opens Copy / Paste dropdown (`display_menu_copy`, `display_menu_paste`) |
-| **Expression Row** (`expression_container`) | Horizontal swipe (`abs > 40.dp`) | Deletes last character (`Backspace`) when the expression does not overflow horizontally (`exprScrollState.maxValue == 0`); long expressions scroll safely |
+| **Display Card** (`calculator_display_surface`) | Swipe down (`> 48.dp`) | Opens History (`onSwipeDownOpenHistory`, suppressed during long-press text selection drags) |
+| **Display Card** | Long press | Opens Copy / Share / Paste dropdown (`display_menu_copy`, `display_menu_share`, `display_menu_paste`) |
+| **Expression Field** (`expression_text`) | Touch-and-hold / Handle drag | Reveals cursor while held (hidden when idle/typing, with soft keyboard suppressed via `InterceptPlatformTextInput`) or selects any range, showing inline `selection_action_pill` (**Copy**, **Share**, **Select all**) |
 | **Result Row** (`result_container`) | Tap | Copies result with optional haptic feedback (`LocalTactileFeedback`) |
 | **Memory Chip** (`memory_indicator_chip`) | Tap / Long press | Recalls memory (`mr`) / Clears memory (`mc`) |
 | **Clear Key** (`key_clear`) | Tap (fires feedback on touch-down) | Displays `AC` when empty and `C` when active/showing result/error; executes `ClearAll` |
 | **Zero Key** (`key_0`) | Tap / Long press | Enters `0` / Enters locale decimal separator (`.` or `,`, `Decimal`) with `HEAVY_CLICK` tactile pulse (light tick on touch-down) |
 | **Extra Keypad Key** (`key_parentheses` / `key_plus_minus`) | Tap | Smart parentheses toggle `( )` (default) or sign toggle `+/−` (configurable in **Settings → Extra keypad key**) |
-| **Backspace Key** (`key_backspace`) | Tap / Long press | Deletes 1 character / Clears all (`ClearAll`, guarded by `hapticsEnabled`) |
+| **Backspace Key** (`key_backspace`) | Tap / Long press | Deletes character/selection at cursor / Clears all (`ClearAll`, guarded by `hapticsEnabled`) |
+| **Tactile Keycap Theme** (`TactileKeycapButton.kt`) | Touch-down (`PressInteraction.Press`) | Spring-depresses keycap onto its extruded skirt, compresses ambient shadow, fires unified `LocalTactileFeedback` haptic + `SoundPool` click (`onPressDown`) with ripple disabled (`indication = null`) |
 | **History Panel** (`HistoryScreen.kt`) | Swipe up (`>= 64.dp` or fling velocity `< -650px/s`) | Dismisses History upward across `history_header`, `history_drag_handle`, empty/disabled states, and bottom overscroll of `history_list`; alpha fade guards denominator with `(dismissThresholdPx * 2.6f).coerceAtLeast(1f)` |
 | **Welcome Overlay** (`OnboardingOverlay.kt`) | Tap dimmed scrim | Consumed by a sibling `Box` behind `onboarding_welcome_card` so card accessibility semantics stay intact |
 

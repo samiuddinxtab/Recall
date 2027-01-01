@@ -17,6 +17,9 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Zero-permission external intent launchers and offline UPI QR utilities for
@@ -97,29 +100,31 @@ object ExternalIntentHelper {
      * Exports the offline-generated UPI QR PNG to app cache and opens the system share sheet
      * so users can save or upload it straight into BHIM / GPay / PhonePe ("Scan from Gallery").
      */
-    fun shareUpiQr(
+    suspend fun shareUpiQr(
         context: Context,
         vpa: String = UPI_VPA,
         payeeName: String = UPI_PAYEE_NAME,
         onFallbackCopied: (String) -> Unit
     ) {
         try {
-            val qrDir = File(context.cacheDir, "qr").apply { mkdirs() }
-            val qrFile = File(qrDir, "recall_upi_qr.png")
-            val bitmap = generateUpiQrBitmap(buildUpiUri(vpa = vpa, payeeName = payeeName).toString())
-            FileOutputStream(qrFile).use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            }
-            val contentUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                qrFile
-            )
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, contentUri)
-                putExtra(Intent.EXTRA_TEXT, vpa)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val sendIntent = withContext(Dispatchers.IO) {
+                val qrDir = File(context.cacheDir, "qr").apply { mkdirs() }
+                val qrFile = File(qrDir, "recall_upi_qr.png")
+                val bitmap = generateUpiQrBitmap(buildUpiUri(vpa = vpa, payeeName = payeeName).toString())
+                FileOutputStream(qrFile).use { stream ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                }
+                val contentUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    qrFile
+                )
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    putExtra(Intent.EXTRA_TEXT, vpa)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
             }
             val chooser = Intent.createChooser(
                 sendIntent,
@@ -131,6 +136,8 @@ object ExternalIntentHelper {
                 }
             }
             context.startActivity(chooser)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             ClipboardHelper.copyText(context, "UPI ID", vpa)
             onFallbackCopied(context.getString(R.string.about_upi_fallback_copied))

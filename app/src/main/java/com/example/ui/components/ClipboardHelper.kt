@@ -31,10 +31,15 @@ object ClipboardHelper {
     }
 
     fun shareCalculation(context: Context, expression: String, result: String) {
-        val shareText = context.getString(R.string.share_entry_format, expression, result)
+        val payload = context.getString(R.string.share_entry_format, expression, result)
+        shareText(context, payload)
+    }
+
+    fun shareText(context: Context, text: String) {
+        if (text.isEmpty()) return
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, shareText)
+            putExtra(Intent.EXTRA_TEXT, text)
         }
         val chooser = Intent.createChooser(sendIntent, context.getString(R.string.share_chooser_title)).apply {
             if (context !is Activity) {

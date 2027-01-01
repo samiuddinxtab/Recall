@@ -410,11 +410,377 @@ class CalculatorEngine {
         }
     }
 
+    data class EditResult(
+        val expression: String,
+        val cursor: Int
+    )
+
     /**
      * Deletes the last character from the expression.
      */
     fun backspace(expression: String): String {
         return if (expression.isEmpty()) "" else expression.dropLast(1)
+    }
+
+    /**
+     * Inserts a digit at `[start, end)` with leading-zero protection and implicit multiplication.
+     */
+    fun insertDigitAt(expression: String, start: Int, end: Int, digit: Char): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = appendDigit(expression, digit)
+            return EditResult(next, next.length)
+        }
+        if (!digit.isDigit()) return EditResult(expression, lo)
+
+        val base = expression.removeRange(lo, hi)
+        val pos = adjustOutOfScientificExponent(base, lo)
+        val prefix = base.substring(0, pos)
+        val suffix = base.substring(pos)
+
+        val last = prefix.lastOrNull()
+        if (last == CHAR_CLOSE_PAREN || last == CHAR_PERCENT || endsWithScientificNumber(prefix)) {
+            if (base.length + 2 > MAX_EXPRESSION_LENGTH) return EditResult(expression, lo)
+            val updated = "$prefix$CHAR_MULTIPLY$digit$suffix"
+            return EditResult(updated, pos + 2)
+        }
+
+        // Prevent leading zeros like "007"
+        val leftNum = currentNumberSegment(prefix)
+        if (leftNum == "0") {
+            return if (digit == '0') {
+                EditResult(base, pos)
+            } else {
+                val updated = prefix.dropLast(1) + digit + suffix
+                EditResult(updated, pos)
+            }
+        }
+        if (leftNum.isEmpty() && suffix.startsWith("0") &&
+            (suffix.length == 1 || (!suffix[1].isDigit() && suffix[1] != CHAR_DOT))
+        ) {
+            if (digit == '0') return EditResult(base, pos)
+            val updated = "$prefix$digit${suffix.drop(1)}"
+            return EditResult(updated, pos + 1)
+        }
+
+        if (base.length >= MAX_EXPRESSION_LENGTH) return EditResult(expression, lo)
+        val updated = "$prefix$digit$suffix"
+        return EditResult(updated, pos + 1)
+    }
+
+    /**
+     * Inserts "00" at `[start, end)` while preventing leading zeros on new number segments.
+     */
+    fun insertDoubleZeroAt(expression: String, start: Int, end: Int): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = appendDoubleZero(expression)
+            return EditResult(next, next.length)
+        }
+
+        val base = expression.removeRange(lo, hi)
+        val pos = adjustOutOfScientificExponent(base, lo)
+        val prefix = base.substring(0, pos)
+        val suffix = base.substring(pos)
+
+        if (prefix.isEmpty()) {
+            if (suffix.isEmpty()) return EditResult("0", 1)
+            return if (suffix.startsWith("0")) {
+                EditResult(base, pos)
+            } else {
+                EditResult("0$suffix", 1)
+            }
+        }
+
+        val last = prefix.last()
+        if (last == CHAR_CLOSE_PAREN || last == CHAR_PERCENT || endsWithScientificNumber(prefix)) {
+            return if (base.length + 2 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("$prefix${CHAR_MULTIPLY}0$suffix", pos + 2)
+            } else {
+                EditResult(expression, lo)
+            }
+        }
+        if (isBinaryOperator(last) || last == CHAR_OPEN_PAREN) {
+            return if (base.length + 1 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("${prefix}0$suffix", pos + 1)
+            } else {
+                EditResult(expression, lo)
+            }
+        }
+
+        val leftNum = currentNumberSegment(prefix)
+        if (leftNum == "0") {
+            return EditResult(base, pos)
+        }
+        val toInsert = if (base.length + 2 <= MAX_EXPRESSION_LENGTH) "00" else if (base.length + 1 <= MAX_EXPRESSION_LENGTH) "0" else ""
+        if (toInsert.isEmpty()) return EditResult(expression, lo)
+        return EditResult("$prefix$toInsert$suffix", pos + toInsert.length)
+    }
+
+    /**
+     * Inserts a decimal point at `[start, end)`, blocking duplicate decimals in the surrounding number.
+     */
+    fun insertDecimalAt(expression: String, start: Int, end: Int): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = appendDecimal(expression)
+            return EditResult(next, next.length)
+        }
+
+        val base = expression.removeRange(lo, hi)
+        val pos = adjustOutOfScientificExponent(base, lo)
+        val prefix = base.substring(0, pos)
+        val suffix = base.substring(pos)
+
+        val leftNum = currentNumberSegment(prefix)
+        val rightNum = suffix.takeWhile { it.isDigit() || it == CHAR_DOT }
+        if (leftNum.contains(CHAR_DOT) || rightNum.contains(CHAR_DOT)) {
+            return EditResult(base, pos)
+        }
+
+        val last = prefix.lastOrNull()
+        if (last == CHAR_CLOSE_PAREN || last == CHAR_PERCENT || endsWithScientificNumber(prefix)) {
+            return if (base.length + 3 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("$prefix${CHAR_MULTIPLY}0$CHAR_DOT$suffix", pos + 3)
+            } else {
+                EditResult(expression, lo)
+            }
+        }
+        if (prefix.isEmpty() || (last != null && (isBinaryOperator(last) || last == CHAR_OPEN_PAREN))) {
+            return if (base.length + 2 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("${prefix}0$CHAR_DOT$suffix", pos + 2)
+            } else {
+                EditResult(expression, lo)
+            }
+        }
+
+        if (base.length + 1 > MAX_EXPRESSION_LENGTH) return EditResult(expression, lo)
+        return EditResult("$prefix$CHAR_DOT$suffix", pos + 1)
+    }
+
+    /**
+     * Inserts a binary operator at `[start, end)`, collapsing adjacent operators cleanly.
+     */
+    fun insertOperatorAt(expression: String, start: Int, end: Int, operator: Char): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = appendOperator(expression, operator)
+            return EditResult(next, next.length)
+        }
+
+        val op = normalizeOperatorChar(operator)
+        if (!isBinaryOperator(op)) return EditResult(expression, lo)
+
+        val base = expression.removeRange(lo, hi)
+        val pos = adjustOutOfScientificExponent(base, lo)
+        val prefix = base.substring(0, pos)
+        val suffix = base.substring(pos)
+
+        if (prefix.isEmpty()) {
+            if (suffix.isEmpty()) {
+                return if (op == CHAR_MINUS) EditResult("$CHAR_MINUS", 1) else EditResult("", 0)
+            }
+            if (op == CHAR_MINUS && !isBinaryOperator(suffix.first())) {
+                return if (base.length + 1 <= MAX_EXPRESSION_LENGTH) {
+                    EditResult("$CHAR_MINUS$suffix", 1)
+                } else {
+                    EditResult(expression, lo)
+                }
+            }
+            return EditResult(base, pos)
+        }
+
+        if (prefix.last() == CHAR_OPEN_PAREN) {
+            return if (op == CHAR_MINUS && suffix.firstOrNull() != CHAR_MINUS && base.length + 1 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("$prefix$CHAR_MINUS$suffix", pos + 1)
+            } else {
+                EditResult(base, pos)
+            }
+        }
+
+        if (isBinaryOperator(prefix.last())) {
+            var trimmedEnd = prefix.length
+            while (trimmedEnd > 0 && isBinaryOperator(prefix[trimmedEnd - 1])) {
+                trimmedEnd--
+            }
+            val cleanPrefix = prefix.substring(0, trimmedEnd)
+            return if (cleanPrefix.isEmpty()) {
+                if (op == CHAR_MINUS) EditResult("$CHAR_MINUS$suffix", 1) else EditResult(suffix, 0)
+            } else {
+                EditResult("$cleanPrefix$op$suffix", cleanPrefix.length + 1)
+            }
+        }
+
+        if (suffix.isNotEmpty() && isBinaryOperator(suffix.first())) {
+            var trimmedStart = 0
+            while (trimmedStart < suffix.length && isBinaryOperator(suffix[trimmedStart])) {
+                trimmedStart++
+            }
+            val cleanSuffix = suffix.substring(trimmedStart)
+            return EditResult("$prefix$op$cleanSuffix", prefix.length + 1)
+        }
+
+        if (base.length + 1 > MAX_EXPRESSION_LENGTH) return EditResult(expression, lo)
+        return EditResult("$prefix$op$suffix", pos + 1)
+    }
+
+    /**
+     * Inserts '%' at `[start, end)` only when preceded by a digit or ')'.
+     */
+    fun insertPercentAt(expression: String, start: Int, end: Int): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = appendPercent(expression)
+            return EditResult(next, next.length)
+        }
+        val base = expression.removeRange(lo, hi)
+        val pos = adjustOutOfScientificExponent(base, lo)
+        if (pos == 0 || base.length >= MAX_EXPRESSION_LENGTH) return EditResult(base, pos)
+        val prev = base[pos - 1]
+        val nextCh = base.getOrNull(pos)
+        return if ((prev.isDigit() || prev == CHAR_CLOSE_PAREN) && nextCh != CHAR_PERCENT) {
+            EditResult("${base.substring(0, pos)}$CHAR_PERCENT${base.substring(pos)}", pos + 1)
+        } else {
+            EditResult(base, pos)
+        }
+    }
+
+    /**
+     * Wraps a selected range in parentheses, or inserts '(' / ')' / '×(' at the cursor.
+     */
+    fun insertParenthesisAt(expression: String, start: Int, end: Int): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = appendParenthesis(expression)
+            return EditResult(next, next.length)
+        }
+
+        if (lo < hi) {
+            val selected = expression.substring(lo, hi)
+            if (expression.length + 2 <= MAX_EXPRESSION_LENGTH && selected.isNotEmpty()) {
+                val prefix = expression.substring(0, lo)
+                val suffix = expression.substring(hi)
+                val needsMulPrefix = prefix.lastOrNull()?.let {
+                    it.isDigit() || it == CHAR_CLOSE_PAREN || it == CHAR_PERCENT
+                } == true
+                val insertPrefix = if (needsMulPrefix && expression.length + 3 <= MAX_EXPRESSION_LENGTH) {
+                    "$CHAR_MULTIPLY$CHAR_OPEN_PAREN"
+                } else {
+                    "$CHAR_OPEN_PAREN"
+                }
+                val wrapped = "$prefix$insertPrefix$selected$CHAR_CLOSE_PAREN$suffix"
+                return EditResult(wrapped, prefix.length + insertPrefix.length + selected.length + 1)
+            }
+            return EditResult(expression, hi)
+        }
+
+        val pos = adjustOutOfScientificExponent(expression, lo)
+        val prefix = expression.substring(0, pos)
+        val suffix = expression.substring(pos)
+        if (prefix.isEmpty()) {
+            return if (expression.length + 1 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("$CHAR_OPEN_PAREN$suffix", 1)
+            } else {
+                EditResult(expression, pos)
+            }
+        }
+        val last = prefix.last()
+        if (last == CHAR_DOT) return EditResult(expression, pos)
+        val openCount = unmatchedOpenParentheses(prefix)
+        val canCloseOrMul = last.isDigit() || last == CHAR_CLOSE_PAREN || last == CHAR_PERCENT ||
+            endsWithScientificNumber(prefix)
+        if (canCloseOrMul) {
+            return if (openCount > 0 && expression.length + 1 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("$prefix$CHAR_CLOSE_PAREN$suffix", pos + 1)
+            } else if (expression.length + 2 <= MAX_EXPRESSION_LENGTH) {
+                EditResult("$prefix$CHAR_MULTIPLY$CHAR_OPEN_PAREN$suffix", pos + 2)
+            } else {
+                EditResult(expression, pos)
+            }
+        }
+        if ((isBinaryOperator(last) || last == CHAR_OPEN_PAREN) && expression.length + 1 <= MAX_EXPRESSION_LENGTH) {
+            return EditResult("$prefix$CHAR_OPEN_PAREN$suffix", pos + 1)
+        }
+        return EditResult(expression, pos)
+    }
+
+    /**
+     * Toggles the sign of the operand at `[start, end)` (or at the expression end).
+     */
+    fun toggleSignAt(expression: String, start: Int, end: Int): EditResult {
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo == expression.length && hi == expression.length) {
+            val next = toggleSign(expression)
+            return EditResult(next, next.length)
+        }
+
+        // Extend targetEnd to the end of the number token under the cursor/selection
+        var targetEnd = hi
+        while (targetEnd < expression.length &&
+            (expression[targetEnd].isDigit() || expression[targetEnd] == CHAR_DOT)
+        ) {
+            targetEnd++
+        }
+        if (targetEnd < expression.length && expression[targetEnd] == CHAR_CLOSE_PAREN) {
+            // Check if closing a simple negative literal like "(−3)"
+            val candidate = expression.substring(0, targetEnd + 1)
+            if (unwrapClosedNegativeParen(candidate) != null) {
+                targetEnd++
+            }
+        }
+        val left = expression.substring(0, targetEnd)
+        val right = expression.substring(targetEnd)
+        val toggledLeft = toggleSign(left)
+        val addedOpenParen = unmatchedOpenParentheses(toggledLeft) > unmatchedOpenParentheses(left)
+        val suffixClosure = if (addedOpenParen && right.isNotEmpty() && !right.startsWith(CHAR_CLOSE_PAREN)) {
+            "$CHAR_CLOSE_PAREN"
+        } else {
+            ""
+        }
+        val updated = "$toggledLeft$suffixClosure$right"
+        if (updated.length > MAX_EXPRESSION_LENGTH) return EditResult(expression, lo)
+        return EditResult(updated, toggledLeft.length)
+    }
+
+    /**
+     * Deletes the selected range `[start, end)` or the character immediately before the cursor.
+     */
+    fun backspaceAt(expression: String, start: Int, end: Int): EditResult {
+        if (expression.isEmpty()) return EditResult("", 0)
+        val lo = minOf(start, end).coerceIn(0, expression.length)
+        val hi = maxOf(start, end).coerceIn(0, expression.length)
+        if (lo < hi) {
+            val updated = expression.removeRange(lo, hi)
+            return EditResult(updated, lo)
+        }
+        if (lo == 0) return EditResult(expression, 0)
+        val updated = expression.removeRange(lo - 1, lo)
+        return EditResult(updated, lo - 1)
+    }
+
+    private fun adjustOutOfScientificExponent(expression: String, pos: Int): Int {
+        if (pos <= 0 || pos >= expression.length) return pos
+        // Walk left while digits to check if preceded by E/e (with optional +/-) inside a number literal
+        var idx = pos
+        while (idx > 0 && expression[idx - 1].isDigit()) idx--
+        if (idx > 0 && (expression[idx - 1] == CHAR_PLUS || expression[idx - 1] == CHAR_MINUS || expression[idx - 1] == '-')) {
+            idx--
+        }
+        if (idx > 0 && (expression[idx - 1] == 'E' || expression[idx - 1] == 'e') &&
+            expression.getOrNull(idx - 2)?.isDigit() == true
+        ) {
+            var endIdx = pos
+            while (endIdx < expression.length && expression[endIdx].isDigit()) endIdx++
+            return endIdx
+        }
+        return pos
     }
 
     /**

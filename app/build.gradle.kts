@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.basiccalc.qvxrmk"
     minSdk = 26
     targetSdk = 37
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 3
+    versionName = providers.gradleProperty("versionName").orNull?.takeIf { it.isNotBlank() } ?: "2.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -239,6 +239,31 @@ class CalculatorEngineTest {
     }
 
     @Test
+    fun formatExpressionForDisplay_insertsHairSpacesAndBreakHintsOnlyAroundBinaryOperators() {
+        val zwsp = NumberFormatter.CHAR_ZERO_WIDTH_SPACE
+        val hair = NumberFormatter.CHAR_HAIR_SPACE
+        val formatted = NumberFormatter.formatExpression("59684+65932−6593×(5−3)+50%÷2", SeparatorStyle.INDIAN)
+        val display = NumberFormatter.formatExpressionForDisplay(formatted)
+        assertEquals(
+            "59,684$zwsp$hair+$hair" +
+                "65,932$zwsp$hair−$hair" +
+                "6,593$zwsp$hair×$hair(5$zwsp$hair−$hair" +
+                "3)$zwsp$hair+$hair" +
+                "50%$zwsp$hair÷$hair" +
+                "2",
+            display
+        )
+        // Unary minus and scientific notation remain tight
+        assertEquals("−5", NumberFormatter.formatExpressionForDisplay("−5"))
+        assertEquals("(−5)", NumberFormatter.formatExpressionForDisplay("(−5)"))
+        assertEquals("5$zwsp$hair×$hair−3", NumberFormatter.formatExpressionForDisplay("5×−3"))
+        assertEquals("1.5E+12", NumberFormatter.formatExpressionForDisplay("1.5E+12"))
+        assertEquals("0,5", NumberFormatter.formatExpressionForDisplay("0,5"))
+        // Paste sanitizer strips invisible display spacing cleanly
+        assertEquals("59684+65932−6593×(5−3)+50%÷2", NumberFormatter.sanitizePasteInput(display, Locale.US))
+    }
+
+    @Test
     fun pasteSanitizer_doesNotTurnWordsWithXIntoMultiply() {
         assertEquals("500", NumberFormatter.sanitizePasteInput("Tax: 500", Locale.US))
         assertEquals("100", NumberFormatter.sanitizePasteInput("Expense: $100", Locale.US))
@@ -365,5 +390,99 @@ class CalculatorEngineTest {
         assertEquals("−$maxMinusOne", engine.toggleSign(maxMinusOne))
         val maxLen = "1".repeat(CalculatorEngine.MAX_EXPRESSION_LENGTH)
         assertEquals(maxLen, engine.toggleSign(maxLen))
+    }
+
+    @Test
+    fun formatResult_smallNonZeroFixedTwo_usesLocaleDecimalSeparator() {
+        assertEquals(
+            "0,00",
+            NumberFormatter.formatResult(
+                value = BigDecimal("0.0001"),
+                precision = DecimalPrecision.FIXED_2,
+                separatorStyle = SeparatorStyle.PERIOD,
+                locale = Locale.GERMANY
+            )
+        )
+        assertEquals(
+            "0.00",
+            NumberFormatter.formatResult(
+                value = BigDecimal("-0.0001"),
+                precision = DecimalPrecision.FIXED_2,
+                separatorStyle = SeparatorStyle.COMMA,
+                locale = Locale.US
+            )
+        )
+    }
+
+    @Test
+    fun formatExpressionWithMapping_preservesMonotonicIndicesAndStripsInvisibleChars() {
+        val canonical = "123456+789.5"
+        val indian = NumberFormatter.formatExpressionWithMapping(canonical, SeparatorStyle.INDIAN, Locale.US)
+        assertEquals("1,23,456+789.5", indian.formatted)
+        assertEquals("1,23,456\u200B\u200A+\u200A789.5", indian.display)
+        assertEquals("1,23,456 + 789.5", NumberFormatter.cleanForClipboard(indian.display))
+        assertEquals("1,23,456+789.5", NumberFormatter.cleanForClipboard(indian.formatted))
+
+        for (i in 0 until canonical.length) {
+            assertTrue(indian.canonicalToFormatted[i] <= indian.canonicalToFormatted[i + 1])
+        }
+        for (i in 0 until indian.formatted.length) {
+            assertTrue(indian.formattedToDisplay[i] <= indian.formattedToDisplay[i + 1])
+        }
+        assertEquals(canonical.length, indian.formattedToCanonical[indian.formatted.length])
+        assertEquals(indian.formatted.length, indian.displayToFormatted[indian.display.length])
+
+        // Cursor right after '+' (canonical index 7) maps before hair space or after '+' cleanly
+        val plusMapped = indian.canonicalToFormatted[7]
+        assertEquals(7, indian.formattedToCanonical[plusMapped])
+
+        val german = NumberFormatter.formatExpressionWithMapping("1234.5", SeparatorStyle.LOCALE, Locale.GERMANY)
+        assertEquals("1.234,5", german.formatted)
+        assertEquals(german.formatted, NumberFormatter.cleanForClipboard(german.display))
+    }
+
+    @Test
+    fun cursorEditing_handlesMidExpressionAndSelectionAcrossOperatorsDigitsDecimalsParensSignAndBackspace() {
+        // Insert digit mid-expression
+        val digitMid = engine.insertDigitAt("12+34", 2, 2, '5')
+        assertEquals("125+34", digitMid.expression)
+        assertEquals(3, digitMid.cursor)
+
+        // Replace selection with double-zero
+        val doubleZeroSel = engine.insertDoubleZeroAt("12+34", 3, 5)
+        assertEquals("12+0", doubleZeroSel.expression)
+        assertEquals(4, doubleZeroSel.cursor)
+
+        // Insert decimal mid-number & prevent duplicate decimal
+        val decMid = engine.insertDecimalAt("123+4", 2, 2)
+        assertEquals("12.3+4", decMid.expression)
+        assertEquals(3, decMid.cursor)
+        val dupDec = engine.insertDecimalAt("12.3+4", 1, 1)
+        assertEquals("12.3+4", dupDec.expression)
+
+        // Insert operator replacing adjacent operator cleanly
+        val opReplace = engine.insertOperatorAt("12+34", 2, 2, '×')
+        assertEquals("12×34", opReplace.expression)
+        assertEquals(3, opReplace.cursor)
+
+        // Wrap selected range in parentheses
+        val wrapParen = engine.insertParenthesisAt("2+3×4", 0, 3)
+        assertEquals("(2+3)×4", wrapParen.expression)
+        assertEquals(5, wrapParen.cursor)
+
+        // Sign toggle mid-expression
+        val signMid = engine.toggleSignAt("5+3×2", 3, 3)
+        assertEquals("5+(−3)×2", signMid.expression)
+        val signMidUndo = engine.toggleSignAt(signMid.expression, signMid.cursor, signMid.cursor)
+        assertEquals("5+3×2", signMidUndo.expression)
+
+        // Mid-expression backspace & selection delete
+        val bsMid = engine.backspaceAt("125+34", 3, 3)
+        assertEquals("12+34", bsMid.expression)
+        assertEquals(2, bsMid.cursor)
+
+        val bsSel = engine.backspaceAt("125+34", 1, 4)
+        assertEquals("134", bsSel.expression)
+        assertEquals(1, bsSel.cursor)
     }
 }

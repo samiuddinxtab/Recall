@@ -19,7 +19,7 @@ class HistoryRepository(private val historyDao: HistoryDao) {
         result: String,
         timestampMillis: Long = System.currentTimeMillis()
     ): Long {
-        return historyDao.insert(
+        return historyDao.insertAndTrim(
             HistoryEntity(
                 expression = expression,
                 result = result,
@@ -29,7 +29,7 @@ class HistoryRepository(private val historyDao: HistoryDao) {
     }
 
     suspend fun restoreEntry(entry: HistoryEntry) {
-        historyDao.insert(HistoryEntity.fromDomain(entry))
+        historyDao.insertAndTrim(HistoryEntity.fromDomain(entry))
     }
 
     suspend fun deleteEntry(id: Long) {

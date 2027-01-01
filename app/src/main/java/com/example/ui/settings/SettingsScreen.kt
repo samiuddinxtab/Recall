@@ -33,8 +33,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Exposure
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.History
@@ -277,6 +279,15 @@ fun SettingsScreen(
                         },
                         tag = "setting_sound_switch"
                     )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Animation,
+                        title = stringResource(R.string.setting_memory_pulse),
+                        subtitle = stringResource(R.string.setting_memory_pulse_desc),
+                        checked = settings.memoryPulseEnabled,
+                        onCheckedChange = { onAction(CalculatorAction.SetMemoryPulseEnabled(it)) },
+                        tag = "setting_memory_pulse_switch"
+                    )
                 }
 
                 // Formatting section
@@ -343,6 +354,30 @@ fun SettingsScreen(
                         valueLabel = secondaryKeyLabel(settings.secondaryKeyAction),
                         onClick = { showSecondaryKeyDialog = true },
                         tag = "setting_secondary_key_row"
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Pin,
+                        title = stringResource(R.string.setting_separate_decimal_key),
+                        subtitle = stringResource(R.string.setting_separate_decimal_key_desc),
+                        checked = settings.separateDecimalKey,
+                        onCheckedChange = { onAction(CalculatorAction.SetSeparateDecimalKey(it)) },
+                        tag = "setting_separate_decimal_key_switch"
+                    )
+                    SettingsDivider()
+                    val isKeycapTheme = settings.themeMode == ThemeMode.TACTILE_KEYCAP
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Brush,
+                        title = stringResource(R.string.setting_vector_keycap_glyphs),
+                        subtitle = if (isKeycapTheme) {
+                            stringResource(R.string.setting_vector_keycap_glyphs_desc)
+                        } else {
+                            stringResource(R.string.setting_vector_keycap_glyphs_inactive)
+                        },
+                        checked = settings.useVectorKeycapGlyphs,
+                        enabled = isKeycapTheme,
+                        onCheckedChange = { onAction(CalculatorAction.SetUseVectorKeycapGlyphs(it)) },
+                        tag = "setting_vector_keycap_glyphs_switch"
                     )
                 }
 
@@ -775,6 +810,7 @@ private fun themeModeLabel(mode: ThemeMode): String = when (mode) {
     ThemeMode.BRAUN -> stringResource(R.string.theme_braun)
     ThemeMode.NORDIC_SLATE -> stringResource(R.string.theme_nordic_slate)
     ThemeMode.OBSIDIAN_AMBER -> stringResource(R.string.theme_obsidian_amber)
+    ThemeMode.TACTILE_KEYCAP -> stringResource(R.string.theme_tactile_keycap)
 }
 
 @Composable
@@ -786,6 +822,7 @@ private fun themeModeDescription(mode: ThemeMode): String = when (mode) {
     ThemeMode.BRAUN -> stringResource(R.string.theme_braun_desc)
     ThemeMode.NORDIC_SLATE -> stringResource(R.string.theme_nordic_slate_desc)
     ThemeMode.OBSIDIAN_AMBER -> stringResource(R.string.theme_obsidian_amber_desc)
+    ThemeMode.TACTILE_KEYCAP -> stringResource(R.string.theme_tactile_keycap_desc)
 }
 
 @Composable

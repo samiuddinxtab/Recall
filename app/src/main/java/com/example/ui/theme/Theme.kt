@@ -179,6 +179,63 @@ private val ObsidianAmberColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFF87171)
 )
 
+private val TactileKeycapColorScheme = darkColorScheme(
+    primary = KeycapEqualsBg,
+    onPrimary = KeycapEqualsFg,
+    primaryContainer = KeycapEqualsSkirt,
+    onPrimaryContainer = KeycapEqualsFg,
+    secondary = KeycapMemoryTop,
+    onSecondary = KeycapDigitFg,
+    secondaryContainer = KeycapMemoryChipBg,
+    onSecondaryContainer = KeycapMemoryChipFg,
+    tertiary = KeycapMemoryTop,
+    onTertiary = KeycapDigitFg,
+    tertiaryContainer = KeycapMemoryChipBg,
+    onTertiaryContainer = KeycapMemoryChipFg,
+    background = KeycapBackground,
+    onBackground = KeycapOnSurface,
+    surface = KeycapBackground,
+    onSurface = KeycapOnSurface,
+    surfaceVariant = Color(0xFF1D2836),
+    onSurfaceVariant = KeycapOnSurfaceVariant,
+    surfaceContainerLowest = KeycapDisplaySurface,
+    surfaceContainerLow = Color(0xFF192431),
+    surfaceContainer = Color(0xFF1F2C3B),
+    surfaceContainerHigh = Color(0xFF253446),
+    outline = KeycapOutline,
+    outlineVariant = KeycapOutlineVariant,
+    error = KeycapError,
+    onError = KeycapOnError,
+    errorContainer = KeycapErrorContainer,
+    onErrorContainer = KeycapOnErrorContainer
+)
+
+/**
+ * Physical surface lighting colors for a single 3D sculpted keycap.
+ */
+@Immutable
+data class KeycapFaceStyle(
+    val faceTop: Color,
+    val faceBottom: Color,
+    val skirt: Color,
+    val topRim: Color,
+    val content: Color
+)
+
+/**
+ * Collection of 3D keycap surface treatments active only in [ThemeMode.TACTILE_KEYCAP].
+ */
+@Immutable
+data class TactileKeycapPalette(
+    val digit: KeycapFaceStyle,
+    val operator: KeycapFaceStyle,
+    val utility: KeycapFaceStyle,
+    val memory: KeycapFaceStyle,
+    val clear: KeycapFaceStyle,
+    val equals: KeycapFaceStyle,
+    val shadowColor: Color
+)
+
 /**
  * Semantic key colors for every calculator button category and the memory chip.
  */
@@ -198,7 +255,8 @@ data class CalculatorKeyColors(
     val memoryContainer: Color,
     val memoryContent: Color,
     val memoryChipContainer: Color,
-    val memoryChipContent: Color
+    val memoryChipContent: Color,
+    val keycap3D: TactileKeycapPalette? = null
 )
 
 /**
@@ -260,6 +318,13 @@ fun themeSwatchFor(mode: ThemeMode, systemDark: Boolean): ThemeSwatch = when (mo
         operator = ObsidianOperatorBg,
         clear = ObsidianClearBg,
         equals = ObsidianPrimary
+    )
+    ThemeMode.TACTILE_KEYCAP -> ThemeSwatch(
+        canvas = KeycapBackground,
+        digit = KeycapDigitBg,
+        operator = KeycapOperatorBg,
+        clear = KeycapClearBg,
+        equals = KeycapEqualsTop
     )
 }
 
@@ -371,6 +436,71 @@ private val ObsidianKeyColors = CalculatorKeyColors(
     memoryChipContent = ObsidianMemoryChipFg
 )
 
+private val TactileKeycap3DPalette = TactileKeycapPalette(
+    digit = KeycapFaceStyle(
+        faceTop = KeycapDigitTop,
+        faceBottom = KeycapDigitBottom,
+        skirt = KeycapDigitSkirt,
+        topRim = KeycapDigitRim,
+        content = KeycapDigitFg
+    ),
+    operator = KeycapFaceStyle(
+        faceTop = KeycapOperatorTop,
+        faceBottom = KeycapOperatorBottom,
+        skirt = KeycapOperatorSkirt,
+        topRim = KeycapOperatorRim,
+        content = KeycapOperatorFg
+    ),
+    utility = KeycapFaceStyle(
+        faceTop = KeycapOperatorTop,
+        faceBottom = KeycapOperatorBottom,
+        skirt = KeycapOperatorSkirt,
+        topRim = KeycapOperatorRim,
+        content = KeycapOperatorFg
+    ),
+    memory = KeycapFaceStyle(
+        faceTop = KeycapMemoryTop,
+        faceBottom = KeycapMemoryBottom,
+        skirt = KeycapMemorySkirt,
+        topRim = KeycapMemoryRim,
+        content = KeycapMemoryFg
+    ),
+    clear = KeycapFaceStyle(
+        faceTop = KeycapClearTop,
+        faceBottom = KeycapClearBottom,
+        skirt = KeycapClearSkirt,
+        topRim = KeycapClearRim,
+        content = KeycapClearFg
+    ),
+    equals = KeycapFaceStyle(
+        faceTop = KeycapEqualsTop,
+        faceBottom = KeycapEqualsBottom,
+        skirt = KeycapEqualsSkirt,
+        topRim = KeycapEqualsRim,
+        content = KeycapEqualsFg
+    ),
+    shadowColor = Color(0xFF060A10)
+)
+
+private val TactileKeycapKeyColors = CalculatorKeyColors(
+    displaySurface = KeycapDisplaySurface,
+    digitContainer = KeycapDigitBg,
+    digitContent = KeycapDigitFg,
+    operatorContainer = KeycapOperatorBg,
+    operatorContent = KeycapOperatorFg,
+    equalsContainer = KeycapEqualsBg,
+    equalsContent = KeycapEqualsFg,
+    clearContainer = KeycapClearBg,
+    clearContent = KeycapClearFg,
+    utilityContainer = KeycapOperatorBg,
+    utilityContent = KeycapOperatorFg,
+    memoryContainer = KeycapMemoryBg,
+    memoryContent = KeycapMemoryFg,
+    memoryChipContainer = KeycapMemoryChipBg,
+    memoryChipContent = KeycapMemoryChipFg,
+    keycap3D = TactileKeycap3DPalette
+)
+
 val LocalCalculatorKeyColors = staticCompositionLocalOf { LightKeyColors }
 
 private val CalculatorShapes = Shapes(
@@ -380,9 +510,24 @@ private val CalculatorShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp)
 )
 
+/**
+ * Resolves the root canvas background color for [themeMode] so native window backgrounds
+ * match the Compose canvas on frame 0 (preventing cold/warm start theme flashes).
+ */
+fun resolveThemeBackgroundColor(themeMode: ThemeMode, systemDark: Boolean): Color = when (themeMode) {
+    ThemeMode.BRAUN -> BraunBackground
+    ThemeMode.NORDIC_SLATE -> NordicBackground
+    ThemeMode.OBSIDIAN_AMBER -> ObsidianBackground
+    ThemeMode.TACTILE_KEYCAP -> KeycapBackground
+    ThemeMode.AMOLED -> AmoledBlack
+    ThemeMode.DARK -> DarkBackground
+    ThemeMode.LIGHT -> LightBackground
+    ThemeMode.SYSTEM -> if (systemDark) DarkBackground else LightBackground
+}
+
 @Composable
 fun CalculatorTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.BRAUN,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -390,7 +535,7 @@ fun CalculatorTheme(
     val useDark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT, ThemeMode.BRAUN, ThemeMode.NORDIC_SLATE -> false
-        ThemeMode.DARK, ThemeMode.AMOLED, ThemeMode.OBSIDIAN_AMBER -> true
+        ThemeMode.DARK, ThemeMode.AMOLED, ThemeMode.OBSIDIAN_AMBER, ThemeMode.TACTILE_KEYCAP -> true
     }
     val useAmoled = themeMode == ThemeMode.AMOLED
     val context = LocalContext.current
@@ -403,6 +548,7 @@ fun CalculatorTheme(
         ThemeMode.BRAUN -> BraunColorScheme
         ThemeMode.NORDIC_SLATE -> NordicSlateColorScheme
         ThemeMode.OBSIDIAN_AMBER -> ObsidianAmberColorScheme
+        ThemeMode.TACTILE_KEYCAP -> TactileKeycapColorScheme
         ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.AMOLED -> when {
             usingDynamic -> if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             useDark -> DarkColorScheme
@@ -462,6 +608,7 @@ fun CalculatorTheme(
             ThemeMode.BRAUN -> BraunKeyColors
             ThemeMode.NORDIC_SLATE -> NordicKeyColors
             ThemeMode.OBSIDIAN_AMBER -> ObsidianKeyColors
+            ThemeMode.TACTILE_KEYCAP -> TactileKeycapKeyColors
             ThemeMode.AMOLED -> AmoledKeyColors
             ThemeMode.DARK -> DarkKeyColors
             ThemeMode.LIGHT -> LightKeyColors
@@ -482,10 +629,24 @@ fun CalculatorTheme(
         }
     }
 
-    CompositionLocalProvider(LocalCalculatorKeyColors provides keyColors) {
+    val fontPalette = if (themeMode == ThemeMode.TACTILE_KEYCAP) {
+        KeycapFontPalette
+    } else {
+        StandardFontPalette
+    }
+    val typography = if (themeMode == ThemeMode.TACTILE_KEYCAP) {
+        KeycapCalculatorTypography
+    } else {
+        StandardCalculatorTypography
+    }
+
+    CompositionLocalProvider(
+        LocalCalculatorKeyColors provides keyColors,
+        LocalCalculatorFonts provides fontPalette
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = CalculatorTypography,
+            typography = typography,
             shapes = CalculatorShapes,
             content = content
         )

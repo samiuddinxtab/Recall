@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -20,11 +21,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import java.io.IOException
 import java.math.BigDecimal
 
 private val Context.calculatorDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "calculator_preferences"
+)
+
+/**
+ * Lightweight synchronous mirror of theme preferences so frame 0 renders the user's chosen
+ * theme immediately on cold start or Activity recreation from RAM without waiting for DataStore.
+ */
+data class CachedThemeSettings(
+    val themeMode: ThemeMode = ThemeMode.BRAUN,
+    val dynamicColor: Boolean = false
 )
 
 /**
@@ -43,6 +54,10 @@ data class PersistedCalculatorState(
 class SettingsRepository(context: Context) {
 
     private val appContext = context.applicationContext
+    private val themeCache: SharedPreferences = appContext.getSharedPreferences(
+        THEME_CACHE_PREFS,
+        Context.MODE_PRIVATE
+    )
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -57,12 +72,32 @@ class SettingsRepository(context: Context) {
         val ONE_HANDED_SIDE = stringPreferencesKey("one_handed_side")
         val ONE_HANDED_SCALE = floatPreferencesKey("one_handed_scale")
         val SECONDARY_KEY_ACTION = stringPreferencesKey("secondary_key_action")
+        val USE_VECTOR_KEYCAP_GLYPHS = booleanPreferencesKey("use_vector_keycap_glyphs")
+        val SEPARATE_DECIMAL_KEY = booleanPreferencesKey("separate_decimal_key")
+        val MEMORY_PULSE_ENABLED = booleanPreferencesKey("memory_pulse_enabled")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val HAS_SEEN_ONE_HANDED_TIP = booleanPreferencesKey("has_seen_one_handed_tip")
         val MEMORY_VALUE = stringPreferencesKey("memory_value")
         val EXPRESSION = stringPreferencesKey("expression")
         val IS_RESULT_DISPLAYED = booleanPreferencesKey("is_result_displayed")
         val LAST_RESULT_CANONICAL = stringPreferencesKey("last_result_canonical")
+    }
+
+    /**
+     * Reads the cached theme selection synchronously without blocking on DataStore disk I/O.
+     */
+    fun readCachedThemeSettings(): CachedThemeSettings {
+        val mode = themeCache.getString(CACHE_KEY_THEME_MODE, null)
+            .toEnumOrDefault(ThemeMode.BRAUN)
+        val dynamic = themeCache.getBoolean(CACHE_KEY_DYNAMIC_COLOR, false)
+        return CachedThemeSettings(themeMode = mode, dynamicColor = dynamic)
+    }
+
+    private fun mirrorThemeCache(mode: ThemeMode? = null, dynamicColor: Boolean? = null) {
+        val editor = themeCache.edit()
+        if (mode != null) editor.putString(CACHE_KEY_THEME_MODE, mode.name)
+        if (dynamicColor != null) editor.putBoolean(CACHE_KEY_DYNAMIC_COLOR, dynamicColor)
+        editor.apply()
     }
 
     private val safeDataFlow: Flow<Preferences> = appContext.calculatorDataStore.data
@@ -76,7 +111,7 @@ class SettingsRepository(context: Context) {
 
     val settingsFlow: Flow<AppSettings> = safeDataFlow.map { prefs ->
         AppSettings(
-            themeMode = prefs[Keys.THEME_MODE].toEnumOrDefault(ThemeMode.SYSTEM),
+            themeMode = prefs[Keys.THEME_MODE].toEnumOrDefault(ThemeMode.BRAUN),
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: false,
@@ -90,10 +125,24 @@ class SettingsRepository(context: Context) {
                 prefs[Keys.ONE_HANDED_SCALE] ?: AppSettings.DEFAULT_ONE_HANDED_SCALE
             ),
             secondaryKeyAction = prefs[Keys.SECONDARY_KEY_ACTION].toEnumOrDefault(SecondaryKeyAction.PARENTHESES),
+            useVectorKeycapGlyphs = prefs[Keys.USE_VECTOR_KEYCAP_GLYPHS] ?: true,
+            separateDecimalKey = prefs[Keys.SEPARATE_DECIMAL_KEY] ?: false,
+            memoryPulseEnabled = prefs[Keys.MEMORY_PULSE_ENABLED] ?: true,
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
             hasSeenOneHandedTip = prefs[Keys.HAS_SEEN_ONE_HANDED_TIP] ?: false
         )
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().onEach { settings ->
+        // Only backfill missing keys (e.g. upgrades from versions without the cache) so
+        // stale mid-flight DataStore emissions can never overwrite a newer synchronous write.
+        val missingMode = !themeCache.contains(CACHE_KEY_THEME_MODE)
+        val missingDynamic = !themeCache.contains(CACHE_KEY_DYNAMIC_COLOR)
+        if (missingMode || missingDynamic) {
+            mirrorThemeCache(
+                mode = if (missingMode) settings.themeMode else null,
+                dynamicColor = if (missingDynamic) settings.dynamicColor else null
+            )
+        }
+    }
 
     val persistedStateFlow: Flow<PersistedCalculatorState> = safeDataFlow.map { prefs ->
         val rawMem = prefs[Keys.MEMORY_VALUE].orEmpty()
@@ -117,10 +166,12 @@ class SettingsRepository(context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
+        mirrorThemeCache(mode = mode)
         appContext.calculatorDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
+        mirrorThemeCache(dynamicColor = enabled)
         appContext.calculatorDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
     }
 
@@ -165,6 +216,18 @@ class SettingsRepository(context: Context) {
         appContext.calculatorDataStore.edit { it[Keys.SECONDARY_KEY_ACTION] = action.name }
     }
 
+    suspend fun setUseVectorKeycapGlyphs(enabled: Boolean) {
+        appContext.calculatorDataStore.edit { it[Keys.USE_VECTOR_KEYCAP_GLYPHS] = enabled }
+    }
+
+    suspend fun setSeparateDecimalKey(enabled: Boolean) {
+        appContext.calculatorDataStore.edit { it[Keys.SEPARATE_DECIMAL_KEY] = enabled }
+    }
+
+    suspend fun setMemoryPulseEnabled(enabled: Boolean) {
+        appContext.calculatorDataStore.edit { it[Keys.MEMORY_PULSE_ENABLED] = enabled }
+    }
+
     suspend fun setOnboardingCompleted(completed: Boolean) {
         appContext.calculatorDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
     }
@@ -203,5 +266,8 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val MAX_PERSISTED_MEMORY_LENGTH = 512
+        const val THEME_CACHE_PREFS = "recall_theme_cache"
+        const val CACHE_KEY_THEME_MODE = "theme_mode"
+        const val CACHE_KEY_DYNAMIC_COLOR = "dynamic_color"
     }
 }

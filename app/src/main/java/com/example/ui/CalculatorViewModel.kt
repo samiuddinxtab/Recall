@@ -65,6 +65,8 @@ class CalculatorViewModel(
     }
 
     private var currentExpression: String = savedStateHandle.get<String>(KEY_EXPRESSION).orEmpty()
+    private var selectionStart: Int = currentExpression.length
+    private var selectionEnd: Int = currentExpression.length
     private var isResultDisplayed: Boolean = savedStateHandle.get<Boolean>(KEY_RESULT_DISPLAYED) ?: false
     private var lastResultCanonical: String = savedStateHandle.get<String>(KEY_LAST_RESULT_CANONICAL).orEmpty()
     private var lastResultExact: BigDecimal? = null
@@ -72,7 +74,11 @@ class CalculatorViewModel(
     private var lastRepeatedOp: RepeatedOperation? = restoreSavedRepeatedOp()
     private var isOneHandedMode: Boolean = savedStateHandle.get<Boolean>(KEY_ONE_HANDED_MODE) ?: false
     private var memoryValue: BigDecimal = BigDecimal.ZERO
-    private var currentSettings: AppSettings = AppSettings()
+    private val cachedTheme = settingsRepository.readCachedThemeSettings()
+    private var currentSettings: AppSettings = AppSettings(
+        themeMode = cachedTheme.themeMode,
+        dynamicColor = cachedTheme.dynamicColor
+    )
     private var lastPrunedPolicy: HistoryAutoDelete? = null
     private var rawHistoryEntries: List<HistoryEntry> = emptyList()
     private var hasModifiedSession = false
@@ -93,18 +99,23 @@ class CalculatorViewModel(
     private var pendingOneHandedSide: OneHandedSide? = null
     private var pendingOneHandedScale: Float? = null
     private var pendingSecondaryKeyAction: SecondaryKeyAction? = null
+    private var pendingUseVectorKeycapGlyphs: Boolean? = null
+    private var pendingSeparateDecimalKey: Boolean? = null
+    private var pendingMemoryPulseEnabled: Boolean? = null
     private var pendingOnboardingCompleted: Boolean? = null
     private var pendingOneHandedTipSeen: Boolean? = null
+    private var memoryPulseCount: Int = 0
 
     private var effectiveLocale: Locale = Locale.getDefault()
     private var cachedHistorySource: List<HistoryEntry>? = null
-    private var cachedHistoryDate: LocalDate? = null
+    private var cachedNextMidnightMillis: Long = 0L
+    private var cachedZoneId: ZoneId? = null
     private var cachedHistoryLocale: Locale? = null
     private var cachedHistoryGroups: List<HistoryGroup> = emptyList()
     private var cachedFormatterLocale: Locale? = null
     private var cachedDateFormatter: DateTimeFormatter? = null
 
-    private val _uiState = MutableStateFlow(CalculatorUiState())
+    private val _uiState = MutableStateFlow(CalculatorUiState(settings = currentSettings))
     val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
 
     private val _feedback = MutableSharedFlow<CalculatorFeedback>(extraBufferCapacity = 8)
@@ -184,6 +195,8 @@ class CalculatorViewModel(
             }
             if (!hasModifiedSession && currentExpression.isEmpty() && lastResultCanonical.isEmpty() && currentError == CalculationError.NONE) {
                 currentExpression = persisted.expression
+                selectionStart = currentExpression.length
+                selectionEnd = currentExpression.length
                 isResultDisplayed = persisted.isResultDisplayed
                 lastResultCanonical = persisted.lastResultCanonical
             }
@@ -221,6 +234,7 @@ class CalculatorViewModel(
             CalculatorAction.MemorySubtract -> handleMemoryDelta(isAdd = false)
             CalculatorAction.MemoryRecall -> handleMemoryRecall()
             is CalculatorAction.PasteText -> handlePaste(action.rawText)
+            is CalculatorAction.SetExpressionSelection -> handleSetSelection(action.start, action.end)
             is CalculatorAction.LoadHistoryEntry -> handleLoadHistoryEntry(action.entry)
             is CalculatorAction.DeleteHistoryEntry -> handleDeleteHistoryEntry(action.entry)
             is CalculatorAction.UndoDeleteHistoryEntry -> handleUndoDeleteHistoryEntry(action.entry)
@@ -247,6 +261,9 @@ class CalculatorViewModel(
             is CalculatorAction.SetOneHandedSide -> setOneHandedSide(action.side)
             is CalculatorAction.SetOneHandedScale -> setOneHandedScale(action.scale)
             is CalculatorAction.SetSecondaryKeyAction -> setSecondaryKeyAction(action.action)
+            is CalculatorAction.SetUseVectorKeycapGlyphs -> setUseVectorKeycapGlyphs(action.enabled)
+            is CalculatorAction.SetSeparateDecimalKey -> setSeparateDecimalKey(action.enabled)
+            is CalculatorAction.SetMemoryPulseEnabled -> setMemoryPulseEnabled(action.enabled)
             is CalculatorAction.SetOnboardingCompleted -> setOnboardingCompleted(action.completed)
             is CalculatorAction.SetOneHandedTipSeen -> setOneHandedTipSeen(action.seen)
             is CalculatorAction.LoadSampleExpression -> handleLoadSampleExpression(action.expression)
@@ -344,6 +361,27 @@ class CalculatorViewModel(
                 pendingSecondaryKeyAction = null
             } else {
                 merged = merged.copy(secondaryKeyAction = target)
+            }
+        }
+        pendingUseVectorKeycapGlyphs?.let { target ->
+            if (incoming.useVectorKeycapGlyphs == target) {
+                pendingUseVectorKeycapGlyphs = null
+            } else {
+                merged = merged.copy(useVectorKeycapGlyphs = target)
+            }
+        }
+        pendingSeparateDecimalKey?.let { target ->
+            if (incoming.separateDecimalKey == target) {
+                pendingSeparateDecimalKey = null
+            } else {
+                merged = merged.copy(separateDecimalKey = target)
+            }
+        }
+        pendingMemoryPulseEnabled?.let { target ->
+            if (incoming.memoryPulseEnabled == target) {
+                pendingMemoryPulseEnabled = null
+            } else {
+                merged = merged.copy(memoryPulseEnabled = target)
             }
         }
         pendingOnboardingCompleted?.let { target ->
@@ -449,6 +487,7 @@ class CalculatorViewModel(
         hasModifiedSession = true
         saveErrorState(CalculationError.NONE)
         currentExpression = engine.normalizeInput(expression).take(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+        setCursorEnd()
         isResultDisplayed = false
         lastResultCanonical = ""
         lastResultExact = null
@@ -478,11 +517,58 @@ class CalculatorViewModel(
         launchSettingsWrite("secondary_key_action") { settingsRepository.setSecondaryKeyAction(action) }
     }
 
+    private fun setUseVectorKeycapGlyphs(enabled: Boolean) {
+        pendingUseVectorKeycapGlyphs = enabled
+        currentSettings = currentSettings.copy(useVectorKeycapGlyphs = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("use_vector_keycap_glyphs") { settingsRepository.setUseVectorKeycapGlyphs(enabled) }
+    }
+
+    private fun setSeparateDecimalKey(enabled: Boolean) {
+        pendingSeparateDecimalKey = enabled
+        currentSettings = currentSettings.copy(separateDecimalKey = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("separate_decimal_key") { settingsRepository.setSeparateDecimalKey(enabled) }
+    }
+
+    private fun setMemoryPulseEnabled(enabled: Boolean) {
+        pendingMemoryPulseEnabled = enabled
+        currentSettings = currentSettings.copy(memoryPulseEnabled = enabled)
+        _uiState.update { it.copy(settings = currentSettings) }
+        launchSettingsWrite("memory_pulse_enabled") { settingsRepository.setMemoryPulseEnabled(enabled) }
+    }
+
     private fun setOneHandedMode(enabled: Boolean) {
         if (isOneHandedMode == enabled) return
         isOneHandedMode = enabled
         savedStateHandle[KEY_ONE_HANDED_MODE] = enabled
         _uiState.update { it.copy(isOneHandedMode = enabled) }
+    }
+
+    private fun setCursor(pos: Int) {
+        val clamped = pos.coerceIn(0, currentExpression.length)
+        selectionStart = clamped
+        selectionEnd = clamped
+    }
+
+    private fun setCursorEnd() {
+        val end = currentExpression.length
+        selectionStart = end
+        selectionEnd = end
+    }
+
+    private fun handleSetSelection(start: Int, end: Int) {
+        val clampedStart = start.coerceIn(0, currentExpression.length)
+        val clampedEnd = end.coerceIn(0, currentExpression.length)
+        if (selectionStart == clampedStart && selectionEnd == clampedEnd) return
+        selectionStart = clampedStart
+        selectionEnd = clampedEnd
+        _uiState.update {
+            it.copy(
+                expressionSelectionStart = clampedStart,
+                expressionSelectionEnd = clampedEnd
+            )
+        }
     }
 
     private fun handleDigit(digit: Char) {
@@ -491,15 +577,17 @@ class CalculatorViewModel(
         saveErrorState(CalculationError.NONE)
         if (isResultDisplayed) {
             currentExpression = digit.toString()
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
         } else {
-            val next = engine.appendDigit(currentExpression, digit)
-            if (next != currentExpression || hadError) {
-                currentExpression = next
+            val edit = engine.insertDigitAt(currentExpression, selectionStart, selectionEnd, digit)
+            if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd || hadError) {
+                currentExpression = edit.expression
+                setCursor(edit.cursor)
                 persistAndEmit()
             }
         }
@@ -511,15 +599,17 @@ class CalculatorViewModel(
         saveErrorState(CalculationError.NONE)
         if (isResultDisplayed) {
             currentExpression = "0"
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
         } else {
-            val next = engine.appendDoubleZero(currentExpression)
-            if (next != currentExpression || hadError) {
-                currentExpression = next
+            val edit = engine.insertDoubleZeroAt(currentExpression, selectionStart, selectionEnd)
+            if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd || hadError) {
+                currentExpression = edit.expression
+                setCursor(edit.cursor)
                 persistAndEmit()
             }
         }
@@ -531,15 +621,17 @@ class CalculatorViewModel(
         saveErrorState(CalculationError.NONE)
         if (isResultDisplayed) {
             currentExpression = "0."
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
         } else {
-            val next = engine.appendDecimal(currentExpression)
-            if (next != currentExpression || hadError) {
-                currentExpression = next
+            val edit = engine.insertDecimalAt(currentExpression, selectionStart, selectionEnd)
+            if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd || hadError) {
+                currentExpression = edit.expression
+                setCursor(edit.cursor)
                 persistAndEmit()
             }
         }
@@ -551,15 +643,17 @@ class CalculatorViewModel(
         saveErrorState(CalculationError.NONE)
         if (isResultDisplayed) {
             currentExpression = "${NumberFormatter.CHAR_OPEN_PAREN}"
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
         } else {
-            val next = engine.appendParenthesis(currentExpression)
-            if (next != currentExpression || hadError) {
-                currentExpression = next
+            val edit = engine.insertParenthesisAt(currentExpression, selectionStart, selectionEnd)
+            if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd || hadError) {
+                currentExpression = edit.expression
+                setCursor(edit.cursor)
                 persistAndEmit()
             }
         }
@@ -567,19 +661,10 @@ class CalculatorViewModel(
 
     private fun handleToggleSign() {
         val hadError = currentError != CalculationError.NONE
-        hasModifiedSession = true
-        saveErrorState(CalculationError.NONE)
-        if (hadError) {
-            currentExpression = "${NumberFormatter.CHAR_MINUS}"
-            isResultDisplayed = false
-            lastResultCanonical = ""
-            lastResultExact = null
-            saveRepeatedOpState(null)
-            persistAndEmit()
-            return
-        }
-        if (isResultDisplayed) {
+        if (!hadError && isResultDisplayed) {
             val currentVal = lastResultExact ?: parseBigDecimalSafe(lastResultCanonical) ?: return
+            hasModifiedSession = true
+            saveErrorState(CalculationError.NONE)
             val negated = NumberFormatter.normalizeZero(currentVal.negate())
             val canonical = NumberFormatter.toCanonicalString(negated)
             currentExpression = if (canonical.startsWith('-')) {
@@ -587,17 +672,31 @@ class CalculatorViewModel(
             } else {
                 canonical
             }
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
-        } else {
-            val next = engine.toggleSign(currentExpression)
-            if (next != currentExpression) {
-                currentExpression = next
-                persistAndEmit()
-            }
+            return
+        }
+        hasModifiedSession = true
+        saveErrorState(CalculationError.NONE)
+        if (hadError) {
+            currentExpression = "${NumberFormatter.CHAR_MINUS}"
+            setCursorEnd()
+            isResultDisplayed = false
+            lastResultCanonical = ""
+            lastResultExact = null
+            saveRepeatedOpState(null)
+            persistAndEmit()
+            return
+        }
+        val edit = engine.toggleSignAt(currentExpression, selectionStart, selectionEnd)
+        if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd) {
+            currentExpression = edit.expression
+            setCursor(edit.cursor)
+            persistAndEmit()
         }
     }
 
@@ -608,15 +707,17 @@ class CalculatorViewModel(
         if (isResultDisplayed) {
             val base = lastResultCanonical.ifEmpty { currentExpression }
             currentExpression = engine.appendOperator(base, symbol)
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
         } else {
-            val next = engine.appendOperator(currentExpression, symbol)
-            if (next != currentExpression || hadError) {
-                currentExpression = next
+            val edit = engine.insertOperatorAt(currentExpression, selectionStart, selectionEnd, symbol)
+            if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd || hadError) {
+                currentExpression = edit.expression
+                setCursor(edit.cursor)
                 persistAndEmit()
             }
         }
@@ -629,15 +730,17 @@ class CalculatorViewModel(
         if (isResultDisplayed) {
             val base = lastResultCanonical.ifEmpty { currentExpression }
             currentExpression = engine.appendPercent(base)
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             persistAndEmit()
         } else {
-            val next = engine.appendPercent(currentExpression)
-            if (next != currentExpression || hadError) {
-                currentExpression = next
+            val edit = engine.insertPercentAt(currentExpression, selectionStart, selectionEnd)
+            if (edit.expression != currentExpression || edit.cursor != selectionStart || selectionStart != selectionEnd || hadError) {
+                currentExpression = edit.expression
+                setCursor(edit.cursor)
                 persistAndEmit()
             }
         }
@@ -650,12 +753,15 @@ class CalculatorViewModel(
         if (isResultDisplayed) {
             val base = lastResultCanonical.ifEmpty { currentExpression }
             currentExpression = engine.backspace(base)
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
         } else {
-            currentExpression = engine.backspace(currentExpression)
+            val edit = engine.backspaceAt(currentExpression, selectionStart, selectionEnd)
+            currentExpression = edit.expression
+            setCursor(edit.cursor)
         }
         persistAndEmit()
     }
@@ -665,6 +771,7 @@ class CalculatorViewModel(
         if (currentExpression.isEmpty() && lastResultCanonical.isEmpty() && !isResultDisplayed && currentError == CalculationError.NONE) return
         saveErrorState(CalculationError.NONE)
         currentExpression = ""
+        setCursorEnd()
         isResultDisplayed = false
         lastResultCanonical = ""
         lastResultExact = null
@@ -695,6 +802,7 @@ class CalculatorViewModel(
                     }
                     val formattedResult = formatResultValue(res.value)
                     currentExpression = repeatExprCanonical
+                    setCursorEnd()
                     lastResultExact = res.value
                     lastResultCanonical = NumberFormatter.toCanonicalString(res.value)
                     isResultDisplayed = true
@@ -722,6 +830,7 @@ class CalculatorViewModel(
                 saveRepeatedOpState(engine.extractRepeatedOperation(evalExpr))
                 val formattedResult = formatResultValue(result.value)
                 currentExpression = evalExpr
+                setCursorEnd()
                 lastResultExact = result.value
                 lastResultCanonical = NumberFormatter.toCanonicalString(result.value)
                 isResultDisplayed = true
@@ -751,7 +860,7 @@ class CalculatorViewModel(
     }
 
     private fun handleMemoryDelta(isAdd: Boolean) {
-        if (_uiState.value.error != CalculationError.NONE) return
+        if (currentError != CalculationError.NONE || _uiState.value.error != CalculationError.NONE) return
         val currentValue = currentEvaluatedValueOrNull() ?: return
         hasModifiedMemory = true
         memoryValue = try {
@@ -765,6 +874,9 @@ class CalculatorViewModel(
             return
         }
         persistMemory(memoryValue)
+        if (memoryValue.compareTo(BigDecimal.ZERO) != 0) {
+            memoryPulseCount++
+        }
         emitState(overrideError = currentError.takeIf { it != CalculationError.NONE })
     }
 
@@ -773,29 +885,74 @@ class CalculatorViewModel(
         hasModifiedSession = true
         val memCanonical = NumberFormatter.toCanonicalString(memoryValue)
         val isNegative = memCanonical.startsWith(NumberFormatter.CHAR_MINUS) || memCanonical.startsWith('-')
-        if (isResultDisplayed || currentExpression.isEmpty() || _uiState.value.error != CalculationError.NONE) {
+        val hasAnyError = currentError != CalculationError.NONE || _uiState.value.error != CalculationError.NONE
+        if (isResultDisplayed || currentExpression.isEmpty() || hasAnyError) {
             currentExpression = memCanonical
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
             saveErrorState(CalculationError.NONE)
         } else {
-            val last = currentExpression.last()
-            val candidate = when {
-                engine.isBinaryOperator(last) -> {
-                    val safeMem = if (isNegative && (last == NumberFormatter.CHAR_MINUS || last == NumberFormatter.CHAR_PLUS)) {
-                        "($memCanonical)"
-                    } else {
-                        memCanonical
-                    }
-                    currentExpression + safeMem
+            val lo = minOf(selectionStart, selectionEnd).coerceIn(0, currentExpression.length)
+            val hi = maxOf(selectionStart, selectionEnd).coerceIn(0, currentExpression.length)
+            if (lo < hi) {
+                val base = currentExpression.removeRange(lo, hi)
+                val prefix = base.substring(0, lo)
+                val suffix = base.substring(lo)
+                val prev = prefix.lastOrNull()
+                val safeMem = when {
+                    prev != null && engine.isBinaryOperator(prev) && isNegative &&
+                        (prev == NumberFormatter.CHAR_MINUS || prev == NumberFormatter.CHAR_PLUS) -> "($memCanonical)"
+                    prev == NumberFormatter.CHAR_PERCENT || prev == NumberFormatter.CHAR_CLOSE_PAREN -> "×$memCanonical"
+                    else -> memCanonical
                 }
-                last == NumberFormatter.CHAR_PERCENT -> "$currentExpression×$memCanonical"
-                else -> memCanonical
+                val candidate = "$prefix$safeMem$suffix"
+                if (candidate.length <= CalculatorEngine.MAX_EXPRESSION_LENGTH) {
+                    currentExpression = candidate
+                    setCursor(prefix.length + safeMem.length)
+                } else {
+                    currentExpression = memCanonical
+                    setCursorEnd()
+                }
+            } else if (lo < currentExpression.length) {
+                val prefix = currentExpression.substring(0, lo)
+                val suffix = currentExpression.substring(lo)
+                val prev = prefix.lastOrNull()
+                val safeMem = when {
+                    prev != null && engine.isBinaryOperator(prev) && isNegative &&
+                        (prev == NumberFormatter.CHAR_MINUS || prev == NumberFormatter.CHAR_PLUS) -> "($memCanonical)"
+                    prev == NumberFormatter.CHAR_PERCENT || prev == NumberFormatter.CHAR_CLOSE_PAREN -> "×$memCanonical"
+                    else -> memCanonical
+                }
+                val candidate = "$prefix$safeMem$suffix"
+                if (candidate.length <= CalculatorEngine.MAX_EXPRESSION_LENGTH) {
+                    currentExpression = candidate
+                    setCursor(prefix.length + safeMem.length)
+                } else {
+                    currentExpression = memCanonical
+                    setCursorEnd()
+                }
+            } else {
+                val last = currentExpression.last()
+                val candidate = when {
+                    engine.isBinaryOperator(last) -> {
+                        val safeMem = if (isNegative && (last == NumberFormatter.CHAR_MINUS || last == NumberFormatter.CHAR_PLUS)) {
+                            "($memCanonical)"
+                        } else {
+                            memCanonical
+                        }
+                        currentExpression + safeMem
+                    }
+                    last == NumberFormatter.CHAR_PERCENT -> "$currentExpression×$memCanonical"
+                    else -> memCanonical
+                }
+                currentExpression = if (candidate.length <= CalculatorEngine.MAX_EXPRESSION_LENGTH) candidate else memCanonical
+                setCursorEnd()
             }
-            currentExpression = if (candidate.length <= CalculatorEngine.MAX_EXPRESSION_LENGTH) candidate else memCanonical
         }
+        memoryPulseCount++
         persistAndEmit()
     }
 
@@ -811,13 +968,28 @@ class CalculatorViewModel(
         val normalizedPaste = engine.normalizeInput(sanitized)
         if (isResultDisplayed || currentExpression.isEmpty() || hadError) {
             currentExpression = normalizedPaste.take(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+            setCursorEnd()
             isResultDisplayed = false
             lastResultCanonical = ""
             lastResultExact = null
             saveRepeatedOpState(null)
         } else {
-            val merged = mergePastedExpression(currentExpression, normalizedPaste)
-            currentExpression = merged.take(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+            val lo = minOf(selectionStart, selectionEnd).coerceIn(0, currentExpression.length)
+            val hi = maxOf(selectionStart, selectionEnd).coerceIn(0, currentExpression.length)
+            if (lo < hi || lo < currentExpression.length) {
+                val base = currentExpression.removeRange(lo, hi)
+                val prefix = base.substring(0, lo)
+                val suffix = base.substring(lo)
+                val mergedPrefix = mergePastedExpression(prefix, normalizedPaste)
+                val combined = engine.normalizeInput("$mergedPrefix$suffix")
+                    .take(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+                currentExpression = combined
+                setCursor(mergedPrefix.length.coerceAtMost(combined.length))
+            } else {
+                val merged = mergePastedExpression(currentExpression, normalizedPaste)
+                currentExpression = merged.take(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+                setCursorEnd()
+            }
         }
         _feedback.tryEmit(CalculatorFeedback.Pasted)
         persistAndEmit()
@@ -847,6 +1019,7 @@ class CalculatorViewModel(
         hasModifiedSession = true
         saveErrorState(CalculationError.NONE)
         currentExpression = entry.expression.take(CalculatorEngine.MAX_EXPRESSION_LENGTH)
+        setCursorEnd()
         isResultDisplayed = false
         lastResultCanonical = ""
         lastResultExact = null
@@ -973,10 +1146,17 @@ class CalculatorViewModel(
 
         val groupedHistory = getCachedHistoryGroups(rawHistoryEntries)
 
+        val clampedStart = selectionStart.coerceIn(0, currentExpression.length)
+        val clampedEnd = selectionEnd.coerceIn(0, currentExpression.length)
+        selectionStart = clampedStart
+        selectionEnd = clampedEnd
+
         _uiState.update {
             CalculatorUiState(
                 rawExpression = currentExpression,
                 formattedExpression = formattedExpr,
+                expressionSelectionStart = clampedStart,
+                expressionSelectionEnd = clampedEnd,
                 displayResult = displayResult,
                 livePreview = livePreview,
                 rawResultForCopy = rawCopy,
@@ -984,6 +1164,8 @@ class CalculatorViewModel(
                 isResultDisplayed = isResultDisplayed,
                 hasMemory = hasMem,
                 formattedMemory = formattedMem,
+                memoryPulseCount = memoryPulseCount,
+                effectiveLocale = locale,
                 historyGroups = groupedHistory,
                 settings = currentSettings,
                 isSettingsLoaded = isSettingsLoaded,
@@ -1002,12 +1184,23 @@ class CalculatorViewModel(
     }
 
     private fun getCachedHistoryGroups(entries: List<HistoryEntry>): List<HistoryGroup> {
+        if (entries.isEmpty()) {
+            cachedHistorySource = entries
+            cachedHistoryGroups = emptyList()
+            return emptyList()
+        }
+        val nowMillis = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
         val locale = effectiveLocale
-        if (entries === cachedHistorySource && today == cachedHistoryDate && locale == cachedHistoryLocale) {
+        if (entries === cachedHistorySource &&
+            nowMillis < cachedNextMidnightMillis &&
+            zone == cachedZoneId &&
+            locale == cachedHistoryLocale
+        ) {
             return cachedHistoryGroups
         }
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val nextMidnight = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val formatter = if (locale == cachedFormatterLocale && cachedDateFormatter != null) {
             cachedDateFormatter!!
         } else {
@@ -1018,7 +1211,8 @@ class CalculatorViewModel(
         }
         val groups = groupHistoryByDate(entries, zone, today, formatter)
         cachedHistorySource = entries
-        cachedHistoryDate = today
+        cachedNextMidnightMillis = nextMidnight
+        cachedZoneId = zone
         cachedHistoryLocale = locale
         cachedHistoryGroups = groups
         return groups
