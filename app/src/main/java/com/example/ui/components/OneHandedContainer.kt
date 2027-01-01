@@ -370,11 +370,7 @@ fun OneHandedContainer(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                    border = BorderStroke(
-                        (1f / density.density).dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
-                    ),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
                     shadowElevation = 0.dp
                 ) {
                     IconButton(

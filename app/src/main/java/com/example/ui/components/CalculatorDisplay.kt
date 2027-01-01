@@ -210,10 +210,6 @@ fun CalculatorDisplay(
                             Surface(
                                 color = keyColors.memoryChipContainer,
                                 shape = CircleShape,
-                                border = BorderStroke(
-                                    width = (1f / androidx.compose.ui.platform.LocalDensity.current.density).dp,
-                                    color = keyColors.memoryChipContent.copy(alpha = 0.22f)
-                                ),
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
                                 modifier = Modifier

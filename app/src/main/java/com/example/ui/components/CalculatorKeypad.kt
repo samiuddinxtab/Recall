@@ -39,14 +39,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -70,10 +64,10 @@ import com.example.ui.theme.LocalCalculatorKeyColors
 import com.example.ui.theme.OutfitFontFamily
 
 /**
- * Flat, tactile calculator keypad.
- * Every keycap renders with zero drop shadow and zero elevation, relying on crisp 1px hairline
- * borders, Braun-style subtle top-edge inner highlights, tonal surface separation, a snappy
- * 0.96x press scale with instant fill shift, and immediate touch-down haptics/sound.
+ * Flat, borderless tactile calculator keypad.
+ * Every keycap renders with zero drop shadow, zero elevation, and zero perimeter borders,
+ * using tonal surface separation, generous balanced typography, a snappy press scale with
+ * instant fill shift, and immediate touch-down haptics/sound.
  */
 @Composable
 fun CalculatorKeypad(
@@ -150,14 +144,19 @@ fun CalculatorKeypad(
         val squircleCorner = (minKeyDim * 0.30f).coerceIn(14.dp, 28.dp)
         val memorySquircleCorner = squircleCorner * MEMORY_KEY_SCALE
 
-        // Unified, proportionate typography scale anchored to the main digit keycap dimensions.
-        val baseKeyFontValue = minOf(rowKeyHeight.value * 0.44f, keyWidth.value * 0.42f)
-            .coerceIn(if (compactHeight) 24f else 28f, if (compactHeight) 32f else 36f)
-        val singleGlyphFontSize = (baseKeyFontValue * keyScaleFactor).sp
-        val pairGlyphFontSize = (baseKeyFontValue * 0.86f * keyScaleFactor).sp
-        val parensFontSize = (baseKeyFontValue * 0.84f * keyScaleFactor).sp
-        val decimalLegendSize = (baseKeyFontValue * 0.54f * keyScaleFactor).sp
-        val backspaceIconSize = (baseKeyFontValue * 0.90f).dp
+        // Bold, generous typography sized confidently to fill each keycap without clipping.
+        val singleGlyphValue = minOf(rowKeyHeight.value * 0.56f, keyWidth.value * 0.56f)
+            .coerceIn(if (compactHeight) 32f else 40f, if (compactHeight) 40f else 48f)
+        val pairGlyphValue = minOf(rowKeyHeight.value * 0.44f, keyWidth.value * 0.40f)
+            .coerceIn(if (compactHeight) 24f else 30f, if (compactHeight) 31f else 36f)
+        val decimalLegendValue = (singleGlyphValue * 0.84f)
+            .coerceIn(if (compactHeight) 26f else 34f, if (compactHeight) 34f else 42f)
+
+        val singleGlyphFontSize = (singleGlyphValue * keyScaleFactor).sp
+        val pairGlyphFontSize = (pairGlyphValue * keyScaleFactor).sp
+        val parensFontSize = (pairGlyphValue * keyScaleFactor).sp
+        val decimalLegendSize = (decimalLegendValue * keyScaleFactor).sp
+        val backspaceIconSize = (singleGlyphValue * 0.82f).dp
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -242,7 +241,7 @@ fun CalculatorKeypad(
                             containerColor = keyColors.utilityContainer,
                             contentColor = keyColors.utilityContent,
                             fontSize = parensFontSize,
-                            letterSpacing = (-0.5).sp,
+                            letterSpacing = (-1.5).sp,
                             fontWeight = FontWeight.Medium,
                             cornerRadius = squircleCorner,
                             onPressDown = triggerAccentTap,
@@ -258,6 +257,7 @@ fun CalculatorKeypad(
                             containerColor = keyColors.utilityContainer,
                             contentColor = keyColors.utilityContent,
                             fontSize = pairGlyphFontSize,
+                            letterSpacing = (-0.8).sp,
                             fontWeight = FontWeight.Medium,
                             cornerRadius = squircleCorner,
                             onPressDown = triggerAccentTap,
@@ -422,14 +422,15 @@ fun CalculatorKeypad(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = decimalLegendSize,
-                                color = keyColors.digitContent.copy(alpha = 0.68f),
+                                lineHeight = decimalLegendSize * 0.72f,
+                                color = keyColors.digitContent.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(
-                                        end = if (compactHeight) 8.dp else 11.dp,
-                                        bottom = if (compactHeight) 5.dp else 7.dp
+                                        end = if (compactHeight) 10.dp else 13.dp,
+                                        bottom = if (compactHeight) 6.dp else 8.dp
                                     )
                             )
                         }
@@ -505,9 +506,9 @@ fun CalculatorKeypad(
 
 private const val DOUBLE_TAP_WINDOW_MS = 420L
 private const val MEMORY_KEY_SCALE = 0.95f
-private const val PRESSED_KEY_SCALE = 0.96f
-private const val PRESS_DOWN_DURATION_MS = 65
-private const val PRESS_UP_DURATION_MS = 90
+private const val PRESSED_KEY_SCALE = 0.955f
+private const val PRESS_DOWN_DURATION_MS = 60
+private const val PRESS_UP_DURATION_MS = 110
 
 @Composable
 private fun MemoryKeyCell(
@@ -615,47 +616,23 @@ private fun CalcKeyButton(
     )
 
     val isDarkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val keyStyle = remember(containerColor, isDarkCanvas) {
+    val pressedFill = remember(containerColor, isDarkCanvas) {
         val isLightFill = containerColor.luminance() > 0.5f
         val chroma = maxOf(containerColor.red, containerColor.green, containerColor.blue) -
             minOf(containerColor.red, containerColor.green, containerColor.blue)
         val isSaturatedAccent = !isLightFill && chroma > 0.22f
         when {
-            isLightFill -> FlatKeyStyle(
-                pressedFill = lerp(containerColor, Color.Black, 0.08f),
-                borderResting = lerp(containerColor, Color.Black, 0.16f),
-                borderPressed = lerp(containerColor, Color.Black, 0.24f),
-                topHighlight = Color.White.copy(alpha = 0.72f)
-            )
-            isSaturatedAccent -> FlatKeyStyle(
-                pressedFill = if (isDarkCanvas) {
-                    lerp(containerColor, Color.White, 0.14f)
-                } else {
-                    lerp(containerColor, Color.Black, 0.14f)
-                },
-                borderResting = if (isDarkCanvas) {
-                    lerp(containerColor, Color.White, 0.20f)
-                } else {
-                    lerp(containerColor, Color.Black, 0.24f)
-                },
-                borderPressed = if (isDarkCanvas) {
-                    lerp(containerColor, Color.White, 0.28f)
-                } else {
-                    lerp(containerColor, Color.Black, 0.32f)
-                },
-                topHighlight = Color.White.copy(alpha = 0.24f)
-            )
-            else -> FlatKeyStyle(
-                pressedFill = lerp(containerColor, Color.White, 0.12f),
-                borderResting = lerp(containerColor, Color.White, 0.14f),
-                borderPressed = lerp(containerColor, Color.White, 0.22f),
-                topHighlight = Color.White.copy(alpha = 0.12f)
-            )
+            isLightFill -> lerp(containerColor, Color.Black, 0.09f)
+            isSaturatedAccent -> if (isDarkCanvas) {
+                lerp(containerColor, Color.White, 0.14f)
+            } else {
+                lerp(containerColor, Color.Black, 0.14f)
+            }
+            else -> lerp(containerColor, Color.White, 0.13f)
         }
     }
 
-    val activeFill = if (isPressed) keyStyle.pressedFill else containerColor
-    val activeBorder = if (isPressed) keyStyle.borderPressed else keyStyle.borderResting
+    val activeFill = if (isPressed) pressedFill else containerColor
 
     Surface(
         modifier = modifier
@@ -671,49 +648,9 @@ private fun CalcKeyButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithContent {
-                    drawContent()
-                    val strokePx = 1f
-                    val cornerPx = cornerRadius.toPx()
-                    val outerInset = strokePx * 0.5f
-                    // Crisp 1px outer hairline border defining the flat keycap perimeter.
-                    drawRoundRect(
-                        color = activeBorder,
-                        topLeft = Offset(outerInset, outerInset),
-                        size = Size(
-                            (size.width - strokePx).coerceAtLeast(0f),
-                            (size.height - strokePx).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius(
-                            (cornerPx - outerInset).coerceAtLeast(0f),
-                            (cornerPx - outerInset).coerceAtLeast(0f)
-                        ),
-                        style = Stroke(width = strokePx)
-                    )
-                    // Subtle Braun-style 1px top-edge inner highlight that disappears on press.
-                    if (!isPressed) {
-                        val innerInset = strokePx * 1.5f
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to keyStyle.topHighlight,
-                                0.36f to Color.Transparent
-                            ),
-                            topLeft = Offset(innerInset, innerInset),
-                            size = Size(
-                                (size.width - innerInset * 2f).coerceAtLeast(0f),
-                                (size.height - innerInset * 2f).coerceAtLeast(0f)
-                            ),
-                            cornerRadius = CornerRadius(
-                                (cornerPx - innerInset).coerceAtLeast(0f),
-                                (cornerPx - innerInset).coerceAtLeast(0f)
-                            ),
-                            style = Stroke(width = strokePx)
-                        )
-                    }
-                }
                 .combinedClickable(
                     interactionSource = interactionSource,
-                    indication = ripple(bounded = true, color = contentColor.copy(alpha = 0.08f)),
+                    indication = ripple(bounded = true, color = contentColor.copy(alpha = 0.10f)),
                     role = Role.Button,
                     onClick = {
                         // Fallback for semantic-only TalkBack activations that bypass PressInteraction.
@@ -726,7 +663,7 @@ private fun CalcKeyButton(
                     onLongClickLabel = onLongClickLabel,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             if (iconContent != null) {
@@ -747,10 +684,3 @@ private fun CalcKeyButton(
         }
     }
 }
-
-private data class FlatKeyStyle(
-    val pressedFill: Color,
-    val borderResting: Color,
-    val borderPressed: Color,
-    val topHighlight: Color
-)
