@@ -29,6 +29,7 @@ object ExternalIntentHelper {
 
     const val GITHUB_REPO_URL = "https://github.com/samiuddinxtab/Recall"
     const val GITHUB_ISSUES_URL = "https://github.com/samiuddinxtab/Recall/issues/new"
+    const val GITHUB_PRIVACY_POLICY_URL = "https://github.com/samiuddinxtab/Recall/blob/main/PRIVACY_POLICY.md"
     const val DEVELOPER_EMAIL = "samiuddinxtab@gmail.com"
     const val UPI_VPA = "samiuddin.own@indie"
     const val UPI_PAYEE_NAME = "Samiuddin"

@@ -1,0 +1,5 @@
+• Flat, borderless keycaps with Regular-weight typography and snappy touch-down haptics & sound
+• Integrated decimal point on long-press 0, configurable ( ) / +/− key, and dynamic AC / C button
+• Matched memory chip formatting with full 34-digit BigDecimal internal precision
+• Updated all curated themes with Braun-inspired solid Clear keycap and enhanced contrast
+• Added in-app Privacy Policy viewer under About → Legal

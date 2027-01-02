@@ -238,7 +238,7 @@
 
     <string name="about_section_support">Support</string>
     <string name="about_upi_title">Support Indie Dev</string>
-    <string name="about_upi_subtitle">Ad-Free, Privacy Focused and 100% free. Tip if you find it useful.</string>
+    <string name="about_upi_subtitle">Ad-free &amp; privacy-focused with all features unlocked. Leave an optional tip if you enjoy Recall.</string>
     <string name="about_upi_chip">UPI • %1$s</string>
     <string name="about_upi_vpa">samiuddin.own@indie</string>
     <string name="about_upi_payee_name">Samiuddin</string>
@@ -265,6 +265,11 @@
     <string name="about_email_fallback_copied">Email address copied to clipboard</string>
 
     <string name="about_section_legal">Legal</string>
+    <string name="about_privacy_policy">Privacy Policy</string>
+    <string name="about_privacy_policy_desc">Offline data guarantees &amp; permission details</string>
+    <string name="about_privacy_policy_title">Privacy Policy</string>
+    <string name="about_privacy_policy_body">Recall operates 100% offline with zero internet access, zero ads, and zero analytics.\n\n• Data Collection: None. Recall never collects, transmits, or shares personal or usage data.\n\n• Local Storage: Calculation history, preferences, and memory values are stored solely on your device and can be cleared anytime.\n\n• Permissions: Uses only the normal VIBRATE permission for optional haptic key feedback.\n\n• External Actions: Opening GitHub, email, Share, or UPI apps happens only when you tap those options.</string>
+    <string name="about_privacy_policy_open_online">View Online</string>
     <string name="about_licenses">Open-Source Licenses</string>
     <string name="about_licenses_desc">MIT License &amp; third-party acknowledgments</string>
     <string name="about_licenses_title">Open-Source Licenses</string>

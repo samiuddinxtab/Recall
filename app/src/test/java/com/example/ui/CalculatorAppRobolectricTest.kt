@@ -576,6 +576,14 @@ class CalculatorAppRobolectricTest {
         composeTestRule.onNodeWithTag("about_version_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_privacy_badge").assertIsDisplayed()
 
+        composeTestRule.onNodeWithTag("about_privacy_policy_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_privacy_policy_dialog").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("about_privacy_policy_close_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("about_privacy_policy_dialog").fetchSemanticsNodes().size)
+
         composeTestRule.onNodeWithTag("about_licenses_row").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("about_licenses_dialog").assertIsDisplayed()

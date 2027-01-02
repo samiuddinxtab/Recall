@@ -76,6 +76,7 @@ Keep **Recall** automatically updated directly from GitHub Releases using [Obtai
 | **[AGENTS.md](AGENTS.md)** | AI Coding Assistants | Repository invariants, Gradle/build constraints, and engineering guardrails |
 | **[CONTRIBUTING.md](CONTRIBUTING.md)** | Contributors | Development workflow, Kotlin/Compose conventions, and PR checklist |
 | **[CHANGELOG.md](CHANGELOG.md)** | Everyone | Version history and release notes template |
+| **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** | Users & Play Console | Offline data safety disclosure and permission summary |
 | **[LICENSE](LICENSE)** | Everyone | MIT License terms |
 
 ---
@@ -99,8 +100,11 @@ Keep **Recall** automatically updated directly from GitHub Releases using [Obtai
 # Build a minified & resource-shrunk release APK (requires signing env vars or keystore)
 KEYSTORE_PATH=/path/to/upload.jks STORE_PASSWORD=... KEY_PASSWORD=... ./gradlew :app:assembleRelease
 
-# Generate SHA-256 checksum for GitHub Release notes
-sha256sum app/build/outputs/apk/release/app-release.apk
+# Build a Play Store Android App Bundle (.aab)
+KEYSTORE_PATH=/path/to/upload.jks STORE_PASSWORD=... KEY_PASSWORD=... ./gradlew :app:bundleRelease
+
+# Generate SHA-256 checksums for GitHub Release notes
+sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
 ```
 
 > Never commit `.jks`, `.keystore`, or `keystore.properties` files, and never modify `debug.keystore`, `debug.keystore.base64`, or the `signingConfigs` in `app/build.gradle.kts`. See [AGENTS.md](AGENTS.md) for all environment guardrails.
