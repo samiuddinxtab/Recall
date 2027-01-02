@@ -18,6 +18,18 @@ class AppContainer(context: Context) {
         HistoryRepository(database.historyDao())
     }
 
+    val chainsRepository: ChainsRepository by lazy {
+        ChainsRepository(database.chainsDao())
+    }
+
+    val financialRepository: com.example.data.modes.FinancialRepository by lazy {
+        com.example.data.modes.FinancialRepository(database.financialDao())
+    }
+
+    val currencyRepository: com.example.data.modes.CurrencyRepository by lazy {
+        com.example.data.modes.CurrencyRepository(database.currencyDao())
+    }
+
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(appContext)
     }

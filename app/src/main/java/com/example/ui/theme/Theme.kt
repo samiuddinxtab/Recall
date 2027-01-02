@@ -256,6 +256,9 @@ data class CalculatorKeyColors(
     val memoryContent: Color,
     val memoryChipContainer: Color,
     val memoryChipContent: Color,
+    val linkAccent: Color = LinkAccentLight,
+    val linkContainer: Color = LinkContainerLight,
+    val onLinkContainer: Color = OnLinkContainerLight,
     val keycap3D: TactileKeycapPalette? = null
 )
 
@@ -343,7 +346,10 @@ private val LightKeyColors = CalculatorKeyColors(
     memoryContainer = LightMemoryBg,
     memoryContent = LightMemoryFg,
     memoryChipContainer = LightMemoryChipBg,
-    memoryChipContent = LightMemoryChipFg
+    memoryChipContent = LightMemoryChipFg,
+    linkAccent = LinkAccentLight,
+    linkContainer = LinkContainerLight,
+    onLinkContainer = OnLinkContainerLight
 )
 
 private val DarkKeyColors = CalculatorKeyColors(
@@ -361,7 +367,10 @@ private val DarkKeyColors = CalculatorKeyColors(
     memoryContainer = DarkMemoryBg,
     memoryContent = DarkMemoryFg,
     memoryChipContainer = DarkMemoryChipBg,
-    memoryChipContent = DarkMemoryChipFg
+    memoryChipContent = DarkMemoryChipFg,
+    linkAccent = LinkAccentDark,
+    linkContainer = LinkContainerDark,
+    onLinkContainer = OnLinkContainerDark
 )
 
 private val AmoledKeyColors = CalculatorKeyColors(
@@ -379,7 +388,10 @@ private val AmoledKeyColors = CalculatorKeyColors(
     memoryContainer = AmoledMemoryBg,
     memoryContent = AmoledMemoryFg,
     memoryChipContainer = AmoledMemoryChipBg,
-    memoryChipContent = AmoledMemoryChipFg
+    memoryChipContent = AmoledMemoryChipFg,
+    linkAccent = LinkAccentDark,
+    linkContainer = LinkContainerDark,
+    onLinkContainer = OnLinkContainerDark
 )
 
 private val BraunKeyColors = CalculatorKeyColors(
@@ -397,7 +409,10 @@ private val BraunKeyColors = CalculatorKeyColors(
     memoryContainer = BraunMemoryBg,
     memoryContent = BraunMemoryFg,
     memoryChipContainer = BraunMemoryChipBg,
-    memoryChipContent = BraunMemoryChipFg
+    memoryChipContent = BraunMemoryChipFg,
+    linkAccent = BraunLinkAccent,
+    linkContainer = BraunLinkContainer,
+    onLinkContainer = BraunOnLinkContainer
 )
 
 private val NordicKeyColors = CalculatorKeyColors(
@@ -415,7 +430,10 @@ private val NordicKeyColors = CalculatorKeyColors(
     memoryContainer = NordicMemoryBg,
     memoryContent = NordicMemoryFg,
     memoryChipContainer = NordicMemoryChipBg,
-    memoryChipContent = NordicMemoryChipFg
+    memoryChipContent = NordicMemoryChipFg,
+    linkAccent = NordicLinkAccent,
+    linkContainer = NordicLinkContainer,
+    onLinkContainer = NordicOnLinkContainer
 )
 
 private val ObsidianKeyColors = CalculatorKeyColors(
@@ -433,7 +451,10 @@ private val ObsidianKeyColors = CalculatorKeyColors(
     memoryContainer = ObsidianMemoryBg,
     memoryContent = ObsidianMemoryFg,
     memoryChipContainer = ObsidianMemoryChipBg,
-    memoryChipContent = ObsidianMemoryChipFg
+    memoryChipContent = ObsidianMemoryChipFg,
+    linkAccent = ObsidianLinkAccent,
+    linkContainer = ObsidianLinkContainer,
+    onLinkContainer = ObsidianOnLinkContainer
 )
 
 private val TactileKeycap3DPalette = TactileKeycapPalette(
@@ -498,6 +519,9 @@ private val TactileKeycapKeyColors = CalculatorKeyColors(
     memoryContent = KeycapMemoryFg,
     memoryChipContainer = KeycapMemoryChipBg,
     memoryChipContent = KeycapMemoryChipFg,
+    linkAccent = KeycapLinkAccent,
+    linkContainer = KeycapLinkContainer,
+    onLinkContainer = KeycapOnLinkContainer,
     keycap3D = TactileKeycap3DPalette
 )
 
@@ -601,7 +625,10 @@ fun CalculatorTheme(
             memoryContainer = if (useAmoled) AmoledMemoryBg else colorScheme.tertiaryContainer,
             memoryContent = if (useAmoled) AmoledMemoryFg else colorScheme.onTertiaryContainer,
             memoryChipContainer = if (useAmoled) AmoledMemoryChipBg else colorScheme.tertiaryContainer,
-            memoryChipContent = if (useAmoled) AmoledMemoryChipFg else colorScheme.onTertiaryContainer
+            memoryChipContent = if (useAmoled) AmoledMemoryChipFg else colorScheme.onTertiaryContainer,
+            linkAccent = if (useDark) LinkAccentDark else LinkAccentLight,
+            linkContainer = if (useDark) LinkContainerDark else LinkContainerLight,
+            onLinkContainer = if (useDark) OnLinkContainerDark else OnLinkContainerLight
         )
     } else {
         when (themeMode) {

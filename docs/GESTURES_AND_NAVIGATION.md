@@ -9,7 +9,8 @@
 | State Flag | Purpose | Back Handling |
 | :--- | :--- | :--- |
 | `showSettings` | Renders `SettingsScreen` inside the active container (two-pane full width or single-pane `OneHandedContainer` with `applyWindowInsets = false`) | `BackHandler { onNavigateBack }` inside `SettingsScreen` |
-| `showHistoryView` | Cross-slides `HistoryPanel` in place of Display + Keypad using `SharedTransitionLayout` (`calc_surface` shared bounds) | `BackHandler { showHistoryView = false }` |
+| `activeMode` (`AppMode`) | Routes between `STANDARD`, `CHAINS`, `FINANCIAL`, `CONVERTER`, `DATE_TIME`, and `QUICK_STAT` via icon-only `action_open_modes` (`ModesLauncherSheet`) or persistent `ModesNavigationRail` at `>= 840dp` | `BackHandler` inside active workspace returns to `AppMode.STANDARD` (after closing any inner sheets/dialogs) |
+| `showHistoryView` | On single-pane phones, cross-slides `HistoryPanel` over Display + Keypad via swipe-down. On two-pane tablets/foldables, starts **closed** and expands a collapsible **left** `HistoryPanel` (`260.dp..380.dp`) beside the interactive **right** Calculator via display swipe-down, `rail_action_history` (`>= 840dp`), or `modes_sheet_history_item` (`600..839dp`) | `BackHandler { showHistoryView = false }`, close button, swipe-up, or active rail toggle |
 | `state.isOneHandedMode` | Activates `OneHandedContainer` when `!isTwoPane && maxHeight >= 520.dp` | `BackHandler(enabled = active, onBack = onExit)` |
 | `showTour` / `showOneHandedTip` | Displays `CoachMarkSpotlightOverlay` anchored to `OnboardingBoundsState` | `BackHandler` dismisses spotlight |
 
@@ -50,13 +51,17 @@
 | **Backspace Key** (`key_backspace`) | Tap / Long press | Deletes character/selection at cursor / Clears all (`ClearAll`, guarded by `hapticsEnabled`) |
 | **Tactile Keycap Theme** (`TactileKeycapButton.kt`) | Touch-down (`PressInteraction.Press`) | Spring-depresses keycap onto its extruded skirt, compresses ambient shadow, fires unified `LocalTactileFeedback` haptic + `SoundPool` click (`onPressDown`) with ripple disabled (`indication = null`) |
 | **History Panel** (`HistoryScreen.kt`) | Swipe up (`>= 64.dp` or fling velocity `< -650px/s`) | Dismisses History upward across `history_header`, `history_drag_handle`, empty/disabled states, and bottom overscroll of `history_list`; alpha fade guards denominator with `(dismissThresholdPx * 2.6f).coerceAtLeast(1f)` |
+| **Chains Output Pill** (`chains_output_<n>`) | Tap / Long-press drag | Tap inserts a live `LineRef` into the active line (or spawns a linked line below when tapped on itself). Long-press drag onto any value chip replaces it with a cycle-guarded `LineRef` (with edge auto-scroll) |
+| **Chains Value Chip** (`chains_tok_*`) | Tap / Long-press drag | Tap opens `FocusedCursorStrip` with `◀`/`▶` steppers and separator-aware caret placement; long-press drag replaces another target value in place |
+| **Chains Jump Stub** (`chains_jump_stub_<src>`) | Tap | Smooth-scrolls directly to an off-screen upstream line card and focuses it |
+| **Chains Keypad Dock** (`chains_keypad_dock`) | Vertical drag / Tap toggle / Horizontal swipe | Collapses/expands the keypad on portrait phones; swiping or tapping header tabs switches between `Keys` and `Model` pages |
 | **Welcome Overlay** (`OnboardingOverlay.kt`) | Tap dimmed scrim | Consumed by a sibling `Box` behind `onboarding_welcome_card` so card accessibility semantics stay intact |
 
 ---
 
 ## 4. Physical Keyboard & Numpad Bindings (`HardwareKeyboardHandler.kt`)
 
-Active whenever `!showSettings && !showAbout && !showHistoryView`:
+Active whenever `!showSettings && !showAbout && activeMode == AppMode.STANDARD && !showModesSheet && !showHistoryView && !showWelcome && !showTour && !showOneHandedTip`:
 
 - **Digits & Decimal:** `0`–`9`, `.`, `,`, `NumPadDot`, `NumPadComma`
 - **Operators:** `+` (including `Shift+=` via printable-first lookup), `-`, `*`, `x`, `X`, `/`, `%`, `(`, `)` (smart `Parenthesis` toggle), `NumPadAdd`, `NumPadSubtract`, `NumPadMultiply`, `NumPadDivide`

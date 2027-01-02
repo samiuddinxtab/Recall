@@ -13,25 +13,30 @@
 │     ├─ CalculatorDisplay / CalculatorKeypad / HardwareKeyboardHandler│
 │     ├─ TactileKeycapButton / KeycapVectorGlyphs / LocalCalculatorFonts │
 │     ├─ TactileFeedbackController (LocalTactileFeedback)              │
+│     ├─ ChainsScreen (Canvas, Dock, CursorStrip, SheetsDrawer, Art)   │
+│     ├─ Modes UI (ModesLauncherSheet, ModesNavigationRail,            │
+│     │    FinancialScreen, ConverterScreen, DateTimeScreen, QuickStat)│
 │     ├─ HistoryPanel (HistoryScreen.kt)                               │
 │     ├─ SettingsScreen / AboutScreen                                  │
 │     └─ OnboardingOverlay (Welcome + Spotlight Coach Marks)           │
 └───────────────────────────────┬──────────────────────▲───────────────┘
-          CalculatorAction      │                      │ StateFlow<CalculatorUiState>
-                                ▼                      │ SharedFlow<CalculatorFeedback>
+      CalculatorAction /        │                      │ StateFlow<*UiState>
+     Chains / Modes Actions     ▼                      │ SharedFlow<*Feedback>
 ┌──────────────────────────────────────────────────────┴───────────────┐
-│                   Presentation Layer (ViewModel)                     │
-│  CalculatorViewModel + SavedStateHandle                              │
+│                   Presentation Layer (ViewModels)                    │
+│  CalculatorViewModel │ ChainsViewModel │ Financial/Converter/Everyday│
 └──────────────┬───────────────────────────────────────┬───────────────┘
                │                                       │
                ▼                                       ▼
 ┌──────────────────────────────┐        ┌──────────────────────────────┐
 │     Domain Layer (Pure KT)   │        │      Data Layer (Local)      │
 │  • CalculatorEngine          │        │  • AppContainer (Manual DI)  │
-│  • NumberFormatter           │        │  • HistoryRepository (Room)  │
-│  • CalculatorModels          │        │  • SettingsRepository        │
-└──────────────────────────────┘        │    (Preferences DataStore)   │
-                                        └──────────────────────────────┘
+│  • ChainsGraphEvaluator      │        │  • HistoryRepository (Room)  │
+│  • ChainTokenCodec           │        │  • Chains / Financial /      │
+│  • NumberFormatter           │        │    CurrencyRepos (Room v4)   │
+│  • Financial/Unit/Currency/  │        │  • SettingsRepository        │
+│    DateTime/QuickStat Solvers│        │    (Preferences DataStore)   │
+└──────────────────────────────┘        └──────────────────────────────┘
 ```
 
 ---
@@ -51,19 +56,25 @@ Zero Android dependencies—runs identically on JVM unit tests and Android runti
   - Sanitizes clipboard pastes (`sanitizePasteInput`).
 - **`CalculatorModels.kt`**:
   - Defines `ThemeMode` (8 themes including curated `TACTILE_KEYCAP`), `DecimalPrecision`, `SeparatorStyle`, `HistoryAutoDelete`, `OneHandedSide`, `SecondaryKeyAction` (`PARENTHESES`, `PLUS_MINUS`), `AppSettings` (including `useVectorKeycapGlyphs = true`, `MIN/DEFAULT/MAX_ONE_HANDED_SCALE`), `HistoryEntry`, `CalculationError`, `CalculationResult`, and `RepeatedOperation`.
+- **`ChainsModels.kt`, `ChainTokenCodec.kt`, & `ChainsGraphEvaluator.kt`**:
+  - Typed `ExprToken` AST (`NumberLiteral`, `LineRef`, `PinnedValue`, `Operator`, `OpenParen`, `CloseParen`, `Percent`), zero-dependency versioned codec (`\u001F`/`\u001E`), Kahn topological DAG sort, cycle guard (`wouldCreateCycle`), direct 34-digit `BigDecimal` evaluation (avoiding negative-reference string collapse and 512-char limits), phone percent rules, per-line rounding (`EXACT`, `DECIMALS_2`, `WHOLE`), safe `deleteLineAndPinDependents`, and separator-aware `mapNumberTokenForCursor`.
+- **`domain/modes/` (`AppMode.kt`, `FinancialSolvers.kt`, `UnitCatalog.kt`, `CurrencyEngine.kt`, `DateTimeSolvers.kt`, `HealthAndStatSolvers.kt`)**:
+  - 100% pure-Kotlin offline solvers using `MathContext(34, RoundingMode.HALF_UP)` and `java.time`: hybrid Newton-Raphson + bisection TVM, penny-exact loan amortization, compound interest + APY, bidirectional margin, inclusive/exclusive GST/tax splits, linear/affine unit & SI/IEC data & US/Metric/Imperial cooking conversions, USD-pivot 24-currency cross-rates + Quick-Paste parser, DST-safe intervals & business days, and adult BMI / pace / penny-exact tip split / stackable discount solvers.
 
 ---
 
 ## 3. Data Layer (`app/src/main/java/com/example/data/`)
 
-- **`AppContainer.kt`**: Thread-safe singleton manual dependency container providing `database`, `historyRepository`, `settingsRepository`, and `calculatorEngine`.
-- **`CalculatorDatabase.kt` & `HistoryDao.kt`**:
-  - SQLite Room database (`calculator_history.db`, version `2`) with `HistoryEntity` (`id`, `expression`, `result`, `timestampMillis`).
+- **`AppContainer.kt`**: Thread-safe singleton manual dependency container providing `database`, `historyRepository`, `chainsRepository`, `financialRepository`, `currencyRepository`, `settingsRepository`, and `calculatorEngine`.
+- **`CalculatorDatabase.kt`, `HistoryDao.kt`, `ChainsDao.kt`, & `data/modes/ModesDaos.kt`**:
+  - SQLite Room database (`calculator_history.db`, version `4`) with `HistoryEntity`, `ChainSheetEntity`, `ChainLineEntity` (`ON DELETE CASCADE` on `sheetId`), `TaxPresetEntity`, `FinancialScenarioEntity`, `CurrencyProfileEntity`, and `CurrencyRateEntity` (`ON DELETE CASCADE` on `profileId`).
   - `MIGRATION_1_2` adds `index_calculation_history_timestampMillis` for fast descending queries (`LIMIT 500`) and retention pruning (`deleteOlderThan`).
-- **`HistoryRepository.kt`**: Reactive `historyFlow: Flow<List<HistoryEntry>>` and suspend mutations (`addEntry`, `deleteEntry`, `restoreEntry`, `clearAll`, `pruneOlderThanDays`).
+  - `MIGRATION_2_3` creates `chains_sheets` and `chains_lines` with indices while preserving all existing `calculation_history` rows.
+  - `MIGRATION_3_4` creates `tax_presets`, `financial_scenarios`, `currency_profiles`, and `currency_rates` while preserving all existing history and Chains rows.
+- **`HistoryRepository.kt`, `ChainsRepository.kt`, & `data/modes/ModesRepositories.kt`**: Reactive Flows, idempotent baseline seeding (6 tax presets, 24 offline currencies), atomic `@Transaction saveSheetWithLines`, scenario save/undo, and travel profile overrides.
 - **`SettingsDataStore.kt` (`SettingsRepository`)**:
   - Backed by Preferences DataStore (`calculator_preferences`) with `IOException -> emptyPreferences()` fault recovery.
-  - Persists preferences (`AppSettings`), memory (`MEMORY_VALUE` via compact `stripTrailingZeros().toString()`), and active session snapshot (`EXPRESSION`, `IS_RESULT_DISPLAYED`, `LAST_RESULT_CANONICAL`).
+  - Persists preferences (`AppSettings`), memory (`MEMORY_VALUE` via compact `stripTrailingZeros().toString()`), active session snapshot (`EXPRESSION`, `IS_RESULT_DISPLAYED`, `LAST_RESULT_CANONICAL`), `ChainsPrefs`, and `ModesPrefs` (last converter category/units/currencies, last BMI unit system, last weekend pattern, custom timezone cities).
 
 ---
 

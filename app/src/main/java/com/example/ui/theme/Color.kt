@@ -244,3 +244,28 @@ val KeycapOnError = Color(0xFFFFFFFF)
 val KeycapErrorContainer = Color(0xFF3D1A20)
 val KeycapOnErrorContainer = Color(0xFFFFB4B8)
 
+// ---- Semantic Link Tokens (Chains reactive graph accents & reference chips) ----
+// Calibrated to clear WCAG AA (>= 4.5:1) against every surface in both light & dark themes.
+val LinkAccentLight = Color(0xFF126341)
+val LinkContainerLight = Color(0xFFD6EFE2)
+val OnLinkContainerLight = Color(0xFF0E4A31)
+
+val LinkAccentDark = Color(0xFF56D496)
+val LinkContainerDark = Color(0xFF14382A)
+val OnLinkContainerDark = Color(0xFF8BEFC0)
+
+val BraunLinkAccent = Color(0xFF1A6B47)
+val BraunLinkContainer = Color(0xFFD7EAE0)
+val BraunOnLinkContainer = Color(0xFF104930)
+
+val NordicLinkAccent = Color(0xFF1F664A)
+val NordicLinkContainer = Color(0xFFCDE5DA)
+val NordicOnLinkContainer = Color(0xFF113E2C)
+
+val ObsidianLinkAccent = Color(0xFF58D69B)
+val ObsidianLinkContainer = Color(0xFF163529)
+val ObsidianOnLinkContainer = Color(0xFF8EF2C3)
+
+val KeycapLinkAccent = Color(0xFF5CD99E)
+val KeycapLinkContainer = Color(0xFF17382B)
+val KeycapOnLinkContainer = Color(0xFF91F3C6)

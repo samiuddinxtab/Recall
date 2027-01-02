@@ -206,10 +206,15 @@ object NumberFormatter {
                 prevSignificant.isDigit() || prevSignificant == CHAR_CLOSE_PAREN || prevSignificant == CHAR_PERCENT
                 )
             if (isOperator && prevIsOperandEnd) {
-                out.append(CHAR_ZERO_WIDTH_SPACE)
+                val hasNext = hasFollowingSignificantChar(formattedExpression, i)
+                if (hasNext) {
+                    out.append(CHAR_ZERO_WIDTH_SPACE)
+                }
                 out.append(CHAR_HAIR_SPACE)
                 out.append(ch)
-                out.append(CHAR_HAIR_SPACE)
+                if (hasNext) {
+                    out.append(CHAR_HAIR_SPACE)
+                }
             } else {
                 out.append(ch)
             }
@@ -316,14 +321,19 @@ object NumberFormatter {
                 )
             formattedToDisplay[fIdx] = displayOut.length
             if (isOperator && prevIsOperandEnd) {
-                displayOut.append(CHAR_ZERO_WIDTH_SPACE)
-                displayToFormattedList.add(fIdx)
+                val hasNext = hasFollowingSignificantChar(formatted, fIdx)
+                if (hasNext) {
+                    displayOut.append(CHAR_ZERO_WIDTH_SPACE)
+                    displayToFormattedList.add(fIdx)
+                }
                 displayOut.append(CHAR_HAIR_SPACE)
                 displayToFormattedList.add(fIdx)
                 displayOut.append(ch)
                 displayToFormattedList.add(fIdx)
-                displayOut.append(CHAR_HAIR_SPACE)
-                displayToFormattedList.add(fIdx + 1)
+                if (hasNext) {
+                    displayOut.append(CHAR_HAIR_SPACE)
+                    displayToFormattedList.add(fIdx + 1)
+                }
             } else {
                 displayOut.append(ch)
                 displayToFormattedList.add(fIdx)
@@ -354,6 +364,16 @@ object NumberFormatter {
         return text
             .replace(CHAR_ZERO_WIDTH_SPACE.toString(), "")
             .replace(CHAR_HAIR_SPACE, ' ')
+    }
+
+    private fun hasFollowingSignificantChar(text: String, afterIndex: Int): Boolean {
+        for (idx in (afterIndex + 1) until text.length) {
+            val ch = text[idx]
+            if (ch != CHAR_HAIR_SPACE && ch != CHAR_ZERO_WIDTH_SPACE) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun appendNumberTokenWithMapping(

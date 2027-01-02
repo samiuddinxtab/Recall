@@ -2,9 +2,11 @@ package com.example.ui.components
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -41,7 +43,7 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -68,7 +70,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -100,6 +101,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
@@ -127,7 +129,7 @@ import kotlinx.coroutines.awaitCancellation
 /**
  * Full-height calculation display card featuring:
  * - Embedded top row with animated memory chip ("m = 5,465") on the left
- *   and History + Settings icon buttons on the right
+ *   and icon-only Modes + Settings buttons on the right
  * - Smooth GPU-scaled expression field with keyboard-suppressed blinking cursor,
  *   touch-and-hold cursor dragging, draggable selection handles, 2-line wrap,
  *   horizontally scrollable overflow with subtle edge fade masks, and inline
@@ -152,11 +154,11 @@ fun CalculatorDisplay(
     formattedMemory: String,
     memoryPulseCount: Int = 0,
     memoryPulseEnabled: Boolean = true,
-    showHistoryButton: Boolean,
     showHistoryDragHandle: Boolean,
+    showModesButton: Boolean = false,
     allowCursorFocus: Boolean = true,
     onReleaseCursorFocus: () -> Unit = {},
-    onOpenHistory: () -> Unit,
+    onOpenModes: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSelectionChange: (start: Int, end: Int) -> Unit,
     onResultCopy: () -> Unit,
@@ -321,7 +323,7 @@ fun CalculatorDisplay(
                 verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.End
             ) {
-                // Embedded top action row: Memory chip (left) + History & Settings icons (right)
+                // Embedded top action row: Memory chip (left) + Modes & Settings icons (right)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -420,16 +422,16 @@ fun CalculatorDisplay(
                         }
                     }
 
-                    if (showHistoryButton) {
+                    if (showModesButton) {
                         IconButton(
-                            onClick = onOpenHistory,
-                            modifier = Modifier.testTag("action_open_history")
+                            onClick = onOpenModes,
+                            modifier = Modifier.testTag("action_open_modes")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = stringResource(R.string.cd_open_history),
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = stringResource(R.string.cd_open_modes),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -480,10 +482,11 @@ fun CalculatorDisplay(
                     }
                 }
 
-                // Expression field: hair-spaced binary operators + 3-stage GPU-smooth overflow:
-                // 1) Continuous GPU graphicsLayer scale on a single line (56sp down to 30sp equivalent, zero text re-layout jitter)
-                // 2) Wrap cleanly onto 2 lines (preferring breaks before operators via \u200B)
-                // 3) Single-line horizontal scroll with subtle alpha edge fade masks
+                // Expression field: hair-spaced binary operators + monotonic 3-stage overflow:
+                // 1) Baseline-locked GPU scaling on a fixed 52sp single line (zero TextStyle mutation,
+                //    zero glyph re-hinting jitter, zero baseline drift; floors: 36sp multi-term, 28sp standalone)
+                // 2) Gentle 2-line wrap (36sp -> 32sp -> 28sp, keeping operands unbroken at \u200B boundaries)
+                // 3) Single-line horizontal scroll at steady 28sp with subtle alpha edge fade masks
                 val displayExprText = exprMapping.display
                 val exprCd = if (formattedExpression.isEmpty()) {
                     stringResource(R.string.cd_display_empty)
@@ -503,7 +506,7 @@ fun CalculatorDisplay(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(end = 12.dp)
+                        .padding(end = 15.dp)
                         .testTag("expression_container")
                         .pointerInput(allowCursorFocus, error) {
                             if (!allowCursorFocus || error != CalculationError.NONE) {
@@ -554,7 +557,8 @@ fun CalculatorDisplay(
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     val availableWidthPx = with(density) { maxWidth.toPx() }.roundToInt().coerceAtLeast(1)
-                    val caretAllowancePx = with(density) { 10.dp.toPx() }
+                    val caretAllowancePx = with(density) { 6.dp.toPx() }
+                    val noFontPaddingStyle = remember { PlatformTextStyle(includeFontPadding = false) }
                     val layoutPlan = remember(
                         displayExprText,
                         isResultDisplayed,
@@ -562,120 +566,55 @@ fun CalculatorDisplay(
                         availableWidthPx,
                         exprFontFamily
                     ) {
-                        val compactScale = if (isCompact) 0.76f else 1f
-                        val baseSingleSp = (if (isResultDisplayed) 26f else 56f) * compactScale
-                        val minSingleSp = (if (isResultDisplayed) 22f else 30f) * compactScale
-                        val minSingleScale = (minSingleSp / baseSingleSp).coerceIn(0.45f, 1f)
-                        val singleLetterSpacing = if (isResultDisplayed) 0.sp else (-0.25).sp
-
-                        if (displayExprText.isEmpty()) {
-                            ExpressionLayoutPlan(
-                                stage = ExpressionStage.SINGLE_LINE,
-                                baseFontSizeSp = baseSingleSp,
-                                gpuScale = 1f,
-                                letterSpacingSp = singleLetterSpacing.value,
-                                lineHeightMultiplier = 1.12f,
-                                maxLines = 1
-                            )
-                        } else {
-                            // Measure intrinsic single-line width ONCE at fixed baseSingleSp
-                            val singleMeasured = textMeasurer.measure(
-                                text = displayExprText,
+                        ExpressionLayoutPlanner.plan(
+                            text = displayExprText,
+                            isResultDisplayed = isResultDisplayed,
+                            isCompact = isCompact,
+                            availableWidthPx = availableWidthPx,
+                            caretAllowancePx = caretAllowancePx
+                        ) { textToMeasure, fontSizeSp, lineHeightSp, letterSpacingSp, softWrap, maxLines, maxWidthPx ->
+                            val measured = textMeasurer.measure(
+                                text = textToMeasure,
                                 style = baseDisplayStyle.copy(
                                     fontFamily = exprFontFamily,
                                     fontWeight = FontWeight.Normal,
-                                    fontSize = baseSingleSp.sp,
-                                    lineHeight = (baseSingleSp * 1.12f).sp,
-                                    letterSpacing = singleLetterSpacing,
-                                    fontFeatureSettings = TabularFeatures
+                                    fontSize = fontSizeSp.sp,
+                                    lineHeight = lineHeightSp.sp,
+                                    letterSpacing = letterSpacingSp.sp,
+                                    fontFeatureSettings = TabularFeatures,
+                                    platformStyle = noFontPaddingStyle
                                 ),
-                                softWrap = false,
-                                maxLines = 1,
-                                constraints = Constraints()
-                            )
-                            val intrinsicWidthPx = singleMeasured.size.width.toFloat() + caretAllowancePx
-                            val targetSingleScale = if (intrinsicWidthPx <= availableWidthPx) {
-                                1f
-                            } else {
-                                (availableWidthPx.toFloat() / intrinsicWidthPx)
-                            }
-
-                            if (targetSingleScale >= minSingleScale) {
-                                ExpressionLayoutPlan(
-                                    stage = ExpressionStage.SINGLE_LINE,
-                                    baseFontSizeSp = baseSingleSp,
-                                    gpuScale = targetSingleScale.coerceIn(minSingleScale, 1f),
-                                    letterSpacingSp = singleLetterSpacing.value,
-                                    lineHeightMultiplier = 1.12f,
-                                    maxLines = 1
-                                )
-                            } else {
-                                // Stage 2: Wrap cleanly onto 2 lines (breaking before operators via \u200B)
-                                val twoLineCandidates = if (isResultDisplayed) {
-                                    listOf(22f, 20f).map { (it * compactScale).coerceAtLeast(16f) }
+                                softWrap = softWrap,
+                                maxLines = maxLines,
+                                constraints = if (maxWidthPx != null) {
+                                    Constraints(maxWidth = maxWidthPx)
                                 } else {
-                                    listOf(28f, 24f).map { (it * compactScale).coerceAtLeast(20f) }
+                                    Constraints()
                                 }
-                                var twoLinePlan: ExpressionLayoutPlan? = null
-                                for (sizeSp in twoLineCandidates) {
-                                    val measured = textMeasurer.measure(
-                                        text = displayExprText,
-                                        style = baseDisplayStyle.copy(
-                                            fontFamily = exprFontFamily,
-                                            fontWeight = FontWeight.Normal,
-                                            fontSize = sizeSp.sp,
-                                            lineHeight = (sizeSp * 1.14f).sp,
-                                            letterSpacing = 0.sp,
-                                            fontFeatureSettings = TabularFeatures
-                                        ),
-                                        softWrap = true,
-                                        maxLines = 2,
-                                        constraints = Constraints(
-                                            maxWidth = (availableWidthPx - caretAllowancePx.roundToInt()).coerceAtLeast(1)
-                                        )
-                                    )
-                                    if (!measured.didOverflowHeight && !measured.didOverflowWidth && measured.lineCount <= 2) {
-                                        twoLinePlan = ExpressionLayoutPlan(
-                                            stage = ExpressionStage.TWO_LINE,
-                                            baseFontSizeSp = sizeSp,
-                                            gpuScale = 1f,
-                                            letterSpacingSp = 0f,
-                                            lineHeightMultiplier = 1.14f,
-                                            maxLines = 2
-                                        )
-                                        break
-                                    }
-                                }
-
-                                // Stage 3: Horizontally scrollable single line with subtle edge fade masks
-                                twoLinePlan ?: ExpressionLayoutPlan(
-                                    stage = ExpressionStage.SCROLL_LINE,
-                                    baseFontSizeSp = (if (isResultDisplayed) 20f else 24f) * compactScale.coerceAtLeast(0.84f),
-                                    gpuScale = 1f,
-                                    letterSpacingSp = 0f,
-                                    lineHeightMultiplier = 1.12f,
-                                    maxLines = 1
-                                )
-                            }
+                            )
+                            ExpressionMeasureResult(
+                                widthPx = measured.size.width.toFloat(),
+                                lineCount = measured.lineCount,
+                                didOverflowWidth = measured.didOverflowWidth,
+                                didOverflowHeight = measured.didOverflowHeight,
+                                baselinePx = if (measured.lineCount > 0) measured.getLineBaseline(0) else null,
+                                heightPx = measured.size.height.toFloat()
+                            )
                         }
                     }
 
-                    // Scale strictly via GPU graphicsLayer (never changing layout height or overshooting left):
-                    // - Snap immediately when shrinking so newly entered digits fit at x >= 0 on frame 0 (no sawtooth bounce).
-                    // - Ease smoothly upward when deleting with Backspace (expanding never clips).
+                    // Apply the exact target GPU scale synchronously with zero elastic tween or Backspace bounce.
                     val targetGpuScale = if (layoutPlan.stage == ExpressionStage.SINGLE_LINE) layoutPlan.gpuScale else 1f
-                    val gpuScaleAnim = remember { Animatable(targetGpuScale) }
-                    LaunchedEffect(layoutPlan.stage, targetGpuScale) {
-                        if (layoutPlan.stage != ExpressionStage.SINGLE_LINE) {
-                            gpuScaleAnim.snapTo(1f)
-                        } else if (targetGpuScale < gpuScaleAnim.value) {
-                            gpuScaleAnim.snapTo(targetGpuScale)
-                        } else if (targetGpuScale > gpuScaleAnim.value) {
-                            gpuScaleAnim.animateTo(
-                                targetValue = targetGpuScale,
-                                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
-                            )
-                        }
+                    val minSingleHeightPx = with(density) {
+                        ExpressionLayoutPlanner.baseSingleLineHeightSp(isResultDisplayed, isCompact).sp.toPx()
+                    }.roundToInt().coerceAtLeast(1)
+                    val maxTwoLineHeightPx = with(density) {
+                        ExpressionLayoutPlanner.maxTwoLineHeightSp(isResultDisplayed, isCompact).sp.toPx()
+                    }.roundToInt().coerceAtLeast(minSingleHeightPx)
+                    val targetStageHeightPx = if (layoutPlan.stage == ExpressionStage.TWO_LINE) {
+                        maxTwoLineHeightPx
+                    } else {
+                        minSingleHeightPx
                     }
 
                     val fadeWidthPx = with(density) { 26.dp.toPx() }
@@ -705,98 +644,132 @@ fun CalculatorDisplay(
                         handleColor = MaterialTheme.colorScheme.primary,
                         backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
                     )
-                    val fieldTextStyle = baseDisplayStyle.copy(
-                        color = exprColor,
-                        textAlign = TextAlign.End,
-                        fontFamily = exprFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = layoutPlan.baseFontSizeSp.sp,
-                        lineHeight = (layoutPlan.baseFontSizeSp * layoutPlan.lineHeightMultiplier).sp,
-                        letterSpacing = layoutPlan.letterSpacingSp.sp,
-                        fontFeatureSettings = TabularFeatures
-                    )
+                    val isScrollStage = layoutPlan.stage == ExpressionStage.SCROLL_LINE
+                    val isScrollOverflowing = isScrollStage && didHorizontalOverflow
+                    val useInteractiveField = isHoldingExpression || hasActiveSelection || isExpressionFocused || isScrollStage
+
+                    val fieldTextStyle = remember(
+                        baseDisplayStyle,
+                        exprColor,
+                        exprFontFamily,
+                        layoutPlan.baseFontSizeSp,
+                        layoutPlan.lineHeightMultiplier,
+                        layoutPlan.letterSpacingSp,
+                        noFontPaddingStyle
+                    ) {
+                        baseDisplayStyle.copy(
+                            color = exprColor,
+                            textAlign = TextAlign.End,
+                            fontFamily = exprFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = layoutPlan.baseFontSizeSp.sp,
+                            lineHeight = (layoutPlan.baseFontSizeSp * layoutPlan.lineHeightMultiplier).sp,
+                            letterSpacing = layoutPlan.letterSpacingSp.sp,
+                            fontFeatureSettings = TabularFeatures,
+                            platformStyle = noFontPaddingStyle
+                        )
+                    }
+                    val interactiveFieldStyle = if (useInteractiveField) {
+                        fieldTextStyle
+                    } else {
+                        fieldTextStyle.copy(color = Color.Transparent)
+                    }
+
+                    val expressionLayerLayout: Modifier = Modifier.layout { measurable, constraints ->
+                        val unboundedSingle = layoutPlan.stage == ExpressionStage.SINGLE_LINE
+                        val childConstraints = if (unboundedSingle) {
+                            constraints.copy(
+                                minWidth = availableWidthPx,
+                                maxWidth = Constraints.Infinity
+                            )
+                        } else {
+                            constraints.copy(
+                                minWidth = availableWidthPx,
+                                maxWidth = availableWidthPx
+                            )
+                        }
+                        val placeable = measurable.measure(childConstraints)
+                        val fixedHeight = targetStageHeightPx.coerceAtLeast(placeable.height).coerceAtLeast(1)
+                        layout(availableWidthPx, fixedHeight) {
+                            val x = availableWidthPx - placeable.width
+                            val y = fixedHeight - placeable.height
+                            val s = if (unboundedSingle) targetGpuScale.coerceIn(0.45f, 1f) else 1f
+                            // Always place with a layer and lock TransformOrigin to the measured
+                            // baseline so digits never drift vertically, re-hint, or jitter.
+                            placeable.placeWithLayer(x, y) {
+                                transformOrigin = TransformOrigin(1f, layoutPlan.baselinePivotY)
+                                scaleX = s
+                                scaleY = s
+                            }
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (layoutPlan.stage == ExpressionStage.SCROLL_LINE) {
-                                    Modifier.clipToBounds()
+                            // Keep a single static modifier chain across all 3 stages so Compose never
+                            // rebuilds the display RenderNode or blinks when entering SCROLL_LINE.
+                            .graphicsLayer {
+                                clip = isScrollStage
+                                compositingStrategy = if (isScrollOverflowing) {
+                                    CompositingStrategy.Offscreen
                                 } else {
-                                    Modifier
+                                    CompositingStrategy.Auto
                                 }
-                            )
-                            .then(
-                                if (layoutPlan.stage == ExpressionStage.SCROLL_LINE && didHorizontalOverflow) {
-                                    Modifier
-                                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                        .drawWithContent {
-                                            drawContent()
-                                            val w = size.width
-                                            if (w <= 0f) return@drawWithContent
-                                            val edge = fadeWidthPx.coerceAtMost(w * 0.22f)
-                                            val showLeftFade = formattedSelection.min > 0 || formattedSelection.max == exprMapping.formatted.length
-                                            val showRightFade = formattedSelection.max < exprMapping.formatted.length
-                                            if (showLeftFade) {
-                                                drawRect(
-                                                    brush = Brush.horizontalGradient(
-                                                        colors = listOf(Color.Transparent, Color.Black),
-                                                        startX = 0f,
-                                                        endX = edge
-                                                    ),
-                                                    topLeft = Offset.Zero,
-                                                    size = size.copy(width = edge),
-                                                    blendMode = BlendMode.DstIn
-                                                )
-                                            }
-                                            if (showRightFade) {
-                                                drawRect(
-                                                    brush = Brush.horizontalGradient(
-                                                        colors = listOf(Color.Black, Color.Transparent),
-                                                        startX = w - edge,
-                                                        endX = w
-                                                    ),
-                                                    topLeft = Offset(w - edge, 0f),
-                                                    size = size.copy(width = edge),
-                                                    blendMode = BlendMode.DstIn
-                                                )
-                                            }
-                                        }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .layout { measurable, constraints ->
-                                val unboundedSingle = layoutPlan.stage == ExpressionStage.SINGLE_LINE
-                                val childConstraints = if (unboundedSingle) {
-                                    constraints.copy(
-                                        minWidth = availableWidthPx,
-                                        maxWidth = Constraints.Infinity
-                                    )
-                                } else {
-                                    constraints.copy(
-                                        minWidth = availableWidthPx,
-                                        maxWidth = availableWidthPx
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                if (!isScrollOverflowing) return@drawWithContent
+                                val w = size.width
+                                if (w <= 0f) return@drawWithContent
+                                val edge = fadeWidthPx.coerceAtMost(w * 0.22f)
+                                val showLeftFade = formattedSelection.min > 0 || formattedSelection.max == exprMapping.formatted.length
+                                val showRightFade = formattedSelection.max < exprMapping.formatted.length
+                                if (showLeftFade) {
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(Color.Transparent, Color.Black),
+                                            startX = 0f,
+                                            endX = edge
+                                        ),
+                                        topLeft = Offset.Zero,
+                                        size = size.copy(width = edge),
+                                        blendMode = BlendMode.DstIn
                                     )
                                 }
-                                val placeable = measurable.measure(childConstraints)
-                                val fixedHeight = placeable.height.coerceAtLeast(1)
-                                layout(availableWidthPx, fixedHeight) {
-                                    val x = availableWidthPx - placeable.width
-                                    if (unboundedSingle) {
-                                        val s = gpuScaleAnim.value.coerceIn(0.42f, 1f)
-                                        placeable.placeWithLayer(x, 0) {
-                                            transformOrigin = TransformOrigin(1f, 0.5f)
-                                            scaleX = s
-                                            scaleY = s
-                                        }
-                                    } else {
-                                        placeable.placeRelative(x, 0)
-                                    }
+                                if (showRightFade) {
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(Color.Black, Color.Transparent),
+                                            startX = w - edge,
+                                            endX = w
+                                        ),
+                                        topLeft = Offset(w - edge, 0f),
+                                        size = size.copy(width = edge),
+                                        blendMode = BlendMode.DstIn
+                                    )
                                 }
                             },
-                        contentAlignment = Alignment.CenterEnd
+                        contentAlignment = Alignment.BottomEnd
                     ) {
+                        // Crisp native vector Text for live keypad entry & Backspace in SINGLE_LINE / TWO_LINE
+                        // (zero CoreTextField cursor padding, scroll-modifier, or TextAlign.End jitter).
+                        if (!useInteractiveField) {
+                            val showEmptyZero = displayExprText.isEmpty() && !isResultDisplayed && error == CalculationError.NONE
+                            val visualText = if (showEmptyZero) "0" else displayExprText
+                            val visualColor = if (showEmptyZero) exprColor.copy(alpha = 0.72f) else exprColor
+                            Text(
+                                text = visualText,
+                                style = fieldTextStyle.copy(color = visualColor),
+                                softWrap = layoutPlan.stage == ExpressionStage.TWO_LINE,
+                                maxLines = layoutPlan.maxLines,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressionLayerLayout)
+                                    .padding(end = if (displayExprText.isNotEmpty()) 2.dp else 0.dp)
+                            )
+                        }
+
                         InterceptPlatformTextInput(
                             interceptor = { _, _ -> awaitCancellation() }
                         ) {
@@ -819,8 +792,8 @@ fun CalculatorDisplay(
                                         ]
                                         onSelectionChange(s, e)
                                     },
-                                    textStyle = fieldTextStyle,
-                                    singleLine = layoutPlan.stage == ExpressionStage.SCROLL_LINE,
+                                    textStyle = interactiveFieldStyle,
+                                    singleLine = layoutPlan.maxLines == 1,
                                     maxLines = layoutPlan.maxLines,
                                     visualTransformation = exprVisualTransformation,
                                     cursorBrush = if (
@@ -838,20 +811,22 @@ fun CalculatorDisplay(
                                     },
                                     decorationBox = { innerTextField ->
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(end = 3.dp),
+                                            modifier = Modifier.fillMaxWidth(),
                                             contentAlignment = Alignment.CenterEnd
                                         ) {
-                                            if (exprMapping.formatted.isEmpty() && !isResultDisplayed && error == CalculationError.NONE) {
+                                            if (
+                                                useInteractiveField &&
+                                                exprMapping.formatted.isEmpty() &&
+                                                !isResultDisplayed &&
+                                                error == CalculationError.NONE
+                                            ) {
                                                 Text(
                                                     text = "0",
                                                     style = fieldTextStyle.copy(
                                                         color = exprColor.copy(alpha = 0.72f)
                                                     ),
                                                     maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.padding(end = 3.dp)
+                                                    softWrap = false
                                                 )
                                             }
                                             innerTextField()
@@ -859,6 +834,7 @@ fun CalculatorDisplay(
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .then(expressionLayerLayout)
                                         .focusRequester(displayFocusRequester)
                                         .onFocusChanged { isExpressionFocused = it.isFocused }
                                         .testTag("expression_text")
@@ -921,14 +897,33 @@ fun CalculatorDisplay(
                         .testTag("result_container"),
                     contentAlignment = Alignment.CenterEnd
                 ) {
+                    val resultMode = when {
+                        isErrorState -> ResultDisplayMode.ERROR
+                        primaryResultText.isEmpty() -> ResultDisplayMode.EMPTY
+                        isResultDisplayed -> ResultDisplayMode.FINAL_RESULT
+                        else -> ResultDisplayMode.LIVE_PREVIEW
+                    }
+                    // Key strictly on the display mode so live-preview digit changes update instantaneously
+                    // in place with zero overlapping crossfades, ghosting, or blinking.
                     AnimatedContent(
-                        targetState = Triple(primaryResultText, isResultDisplayed, isErrorState),
+                        targetState = resultMode,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(100))
+                            val isModeSwap = initialState != targetState
+                            if (isModeSwap && targetState != ResultDisplayMode.EMPTY) {
+                                (fadeIn(animationSpec = tween(110, easing = FastOutSlowInEasing)) togetherWith
+                                    fadeOut(animationSpec = tween(60, easing = FastOutSlowInEasing)))
+                                    .using(SizeTransform(clip = false) { _, _ -> snap() })
+                            } else {
+                                (fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap()))
+                                    .using(SizeTransform(clip = false) { _, _ -> snap() })
+                            }
                         },
-                        label = "result_fade"
-                    ) { (text, finalShown, errShown) ->
-                        if (text.isNotEmpty()) {
+                        label = "result_mode_transition"
+                    ) { mode ->
+                        if (mode != ResultDisplayMode.EMPTY) {
+                            val errShown = mode == ResultDisplayMode.ERROR
+                            val finalShown = mode == ResultDisplayMode.FINAL_RESULT
+                            val text = primaryResultText
                             val resultScale = if (isCompact) 0.74f else 1f
                             val resultFontSize = (when {
                                 errShown -> 24f
@@ -1126,19 +1121,11 @@ private class NoOpTextToolbar : TextToolbar {
     override fun hide() = Unit
 }
 
-private enum class ExpressionStage {
-    SINGLE_LINE,
-    TWO_LINE,
-    SCROLL_LINE
+private enum class ResultDisplayMode {
+    EMPTY,
+    LIVE_PREVIEW,
+    FINAL_RESULT,
+    ERROR
 }
-
-private data class ExpressionLayoutPlan(
-    val stage: ExpressionStage,
-    val baseFontSizeSp: Float,
-    val gpuScale: Float,
-    val letterSpacingSp: Float,
-    val lineHeightMultiplier: Float,
-    val maxLines: Int
-)
 
 private val SWIPE_DOWN_HISTORY_THRESHOLD = 48.dp

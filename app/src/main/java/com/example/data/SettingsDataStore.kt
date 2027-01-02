@@ -49,6 +49,25 @@ data class PersistedCalculatorState(
 )
 
 /**
+ * Lightweight feature flags controlling one-time Chains starter seeding and inline guide tip.
+ */
+data class ChainsPrefs(
+    val hasSeededStarter: Boolean = false,
+    val hasDismissedGuide: Boolean = false
+)
+
+/**
+ * Lightweight user preferences for Converter and Date & Time modes.
+ */
+data class ModesPrefs(
+    val cookingStandard: com.example.domain.modes.CookingStandard = com.example.domain.modes.CookingStandard.METRIC,
+    val dataStandard: com.example.domain.modes.DataStandard = com.example.domain.modes.DataStandard.SI_DECIMAL,
+    val weekendPattern: com.example.domain.modes.WeekendPattern = com.example.domain.modes.WeekendPattern.SAT_SUN,
+    val currencyFrom: String = "USD",
+    val currencyTo: String = "INR"
+)
+
+/**
  * Preferences DataStore repository managing user settings, memory register, and session state.
  */
 class SettingsRepository(context: Context) {
@@ -81,6 +100,13 @@ class SettingsRepository(context: Context) {
         val EXPRESSION = stringPreferencesKey("expression")
         val IS_RESULT_DISPLAYED = booleanPreferencesKey("is_result_displayed")
         val LAST_RESULT_CANONICAL = stringPreferencesKey("last_result_canonical")
+        val CHAINS_STARTER_SEEDED = booleanPreferencesKey("chains_starter_seeded")
+        val CHAINS_GUIDE_DISMISSED = booleanPreferencesKey("chains_guide_dismissed")
+        val MODES_COOKING_STD = stringPreferencesKey("modes_cooking_std")
+        val MODES_DATA_STD = stringPreferencesKey("modes_data_std")
+        val MODES_WEEKEND_PATTERN = stringPreferencesKey("modes_weekend_pattern")
+        val MODES_CURRENCY_FROM = stringPreferencesKey("modes_currency_from")
+        val MODES_CURRENCY_TO = stringPreferencesKey("modes_currency_to")
     }
 
     /**
@@ -244,6 +270,53 @@ class SettingsRepository(context: Context) {
                 // Use toString() instead of toPlainString() so huge exponents stay compact
                 value.stripTrailingZeros().toString()
             }
+        }
+    }
+
+    val chainsPrefsFlow: Flow<ChainsPrefs> = safeDataFlow.map { prefs ->
+        ChainsPrefs(
+            hasSeededStarter = prefs[Keys.CHAINS_STARTER_SEEDED] ?: false,
+            hasDismissedGuide = prefs[Keys.CHAINS_GUIDE_DISMISSED] ?: false
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setChainsStarterSeeded(seeded: Boolean) {
+        appContext.calculatorDataStore.edit { it[Keys.CHAINS_STARTER_SEEDED] = seeded }
+    }
+
+    suspend fun setChainsGuideDismissed(dismissed: Boolean) {
+        appContext.calculatorDataStore.edit { it[Keys.CHAINS_GUIDE_DISMISSED] = dismissed }
+    }
+
+    val modesPrefsFlow: Flow<ModesPrefs> = safeDataFlow.map { prefs ->
+        ModesPrefs(
+            cookingStandard = prefs[Keys.MODES_COOKING_STD]
+                .toEnumOrDefault(com.example.domain.modes.CookingStandard.METRIC),
+            dataStandard = prefs[Keys.MODES_DATA_STD]
+                .toEnumOrDefault(com.example.domain.modes.DataStandard.SI_DECIMAL),
+            weekendPattern = prefs[Keys.MODES_WEEKEND_PATTERN]
+                .toEnumOrDefault(com.example.domain.modes.WeekendPattern.SAT_SUN),
+            currencyFrom = prefs[Keys.MODES_CURRENCY_FROM] ?: "USD",
+            currencyTo = prefs[Keys.MODES_CURRENCY_TO] ?: "INR"
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setCookingStandard(standard: com.example.domain.modes.CookingStandard) {
+        appContext.calculatorDataStore.edit { it[Keys.MODES_COOKING_STD] = standard.name }
+    }
+
+    suspend fun setDataStandard(standard: com.example.domain.modes.DataStandard) {
+        appContext.calculatorDataStore.edit { it[Keys.MODES_DATA_STD] = standard.name }
+    }
+
+    suspend fun setWeekendPattern(pattern: com.example.domain.modes.WeekendPattern) {
+        appContext.calculatorDataStore.edit { it[Keys.MODES_WEEKEND_PATTERN] = pattern.name }
+    }
+
+    suspend fun setCurrencyPair(from: String, to: String) {
+        appContext.calculatorDataStore.edit {
+            it[Keys.MODES_CURRENCY_FROM] = from
+            it[Keys.MODES_CURRENCY_TO] = to
         }
     }
 

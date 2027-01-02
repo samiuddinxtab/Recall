@@ -345,8 +345,14 @@ class CalculatorAppRobolectricTest {
         assertTrue("Closing history must not exit one-handed mode", viewModel.uiState.value.isOneHandedMode)
         assertEquals(0.68f, viewModel.uiState.value.settings.oneHandedScale, 0.001f)
 
-        // Open History again, then swipe up on header to close while staying in one-handed mode
-        composeTestRule.onNodeWithTag("action_open_history").performClick()
+        // Open History again via swipe-down, then swipe up on header to close while staying in one-handed mode
+        composeTestRule.onNodeWithTag("calculator_display_surface").performTouchInput {
+            swipe(
+                start = center + Offset(0f, -40f),
+                end = center + Offset(0f, 160f),
+                durationMillis = 200
+            )
+        }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("history_header").performTouchInput {
             swipe(
@@ -435,7 +441,13 @@ class CalculatorAppRobolectricTest {
         composeTestRule.onNodeWithTag("key_equals").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("action_open_history").performClick()
+        composeTestRule.onNodeWithTag("calculator_display_surface").performTouchInput {
+            swipe(
+                start = center + Offset(0f, -40f),
+                end = center + Offset(0f, 160f),
+                durationMillis = 200
+            )
+        }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("history_list").assertIsDisplayed()
 
@@ -515,7 +527,13 @@ class CalculatorAppRobolectricTest {
         composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("action_open_history").performClick()
+        composeTestRule.onNodeWithTag("calculator_display_surface").performTouchInput {
+            swipe(
+                start = center + Offset(0f, -40f),
+                end = center + Offset(0f, 160f),
+                durationMillis = 200
+            )
+        }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("history_empty_try_sample_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
@@ -575,14 +593,6 @@ class CalculatorAppRobolectricTest {
         composeTestRule.onNodeWithTag("about_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_version_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_privacy_badge").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("about_privacy_policy_row").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("about_privacy_policy_dialog").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("about_privacy_policy_close_button").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(0, composeTestRule.onAllNodesWithTag("about_privacy_policy_dialog").fetchSemanticsNodes().size)
 
         composeTestRule.onNodeWithTag("about_licenses_row").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -1443,6 +1453,160 @@ class CalculatorAppRobolectricTest {
             "Single-line GPU scaling must not bounce result_container vertically",
             shortResultBounds.top.value,
             scaledResultBounds.top.value,
+            0.5f
+        )
+    }
+
+    @Test
+    fun livePreview_updatesInPlaceWithoutOverlappingTextNodes() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+        viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.COMMA))
+        composeTestRule.waitForIdle()
+
+        // Build 30 + 50 -> 80
+        composeTestRule.onNodeWithTag("key_3").performClick()
+        composeTestRule.onNodeWithTag("key_0").performClick()
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        composeTestRule.onNodeWithTag("key_5").performClick()
+        composeTestRule.onNodeWithTag("key_0").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true).fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("80")
+
+        // Freeze clock mid-frame to catch any overlapping AnimatedContent crossfade ghost nodes
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.onNodeWithTag("key_0").performClick() // 30 + 500 = 530
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.mainClock.advanceTimeBy(40L)
+
+            val midNodes530 = composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true)
+            assertEquals("Live preview must never render overlapping ghost nodes", 1, midNodes530.fetchSemanticsNodes().size)
+            midNodes530[0].assertTextEquals("530")
+
+            composeTestRule.onNodeWithTag("key_0").performClick() // 30 + 5000 = 5,030
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.mainClock.advanceTimeBy(40L)
+
+            val midNodes5030 = composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true)
+            assertEquals("Live preview must never render overlapping ghost nodes", 1, midNodes5030.fetchSemanticsNodes().size)
+            midNodes5030[0].assertTextEquals("5,030")
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun longExpression_repeatedLargeNumbers_transitionsOverflowStagesCleanly() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+        viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.COMMA))
+        composeTestRule.waitForIdle()
+
+        val terms = listOf("60000", "70000", "60000", "70000", "60000", "70000", "60000")
+        terms.forEachIndexed { idx, term ->
+            if (idx > 0) composeTestRule.onNodeWithTag("key_add").performClick()
+            term.forEach { ch -> composeTestRule.onNodeWithTag("key_$ch").performClick() }
+        }
+        composeTestRule.waitForIdle()
+
+        // Must cross SINGLE_LINE -> TWO_LINE -> SCROLL_LINE with a single live preview node and valid display bounds
+        val exprBounds = composeTestRule.onNodeWithTag("expression_container").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expression container must maintain positive height across overflow stages",
+            (exprBounds.bottom - exprBounds.top).value > 10f
+        )
+        val resultNodes = composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true)
+        assertEquals(1, resultNodes.fetchSemanticsNodes().size)
+        resultNodes[0].assertTextEquals("450,000")
+    }
+
+    @Test
+    fun sixPlusSixPlusOne_wrapsAndBackspacesCleanly() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+        viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.COMMA))
+        composeTestRule.waitForIdle()
+
+        // Enter 600000 + 600000 -> 1,200,000
+        "600000".forEach { composeTestRule.onNodeWithTag("key_$it").performClick() }
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        "600000".forEach { composeTestRule.onNodeWithTag("key_$it").performClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("1,200,000")
+
+        // Freeze clock to confirm immediate state swap with zero lingering animation bounce on add + backspace
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.onNodeWithTag("key_0").performClick() // 13th digit -> 600,000 + 6,000,000
+            composeTestRule.mainClock.advanceTimeByFrame()
+            assertEquals(1, composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true).fetchSemanticsNodes().size)
+            composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("6,600,000")
+
+            composeTestRule.onNodeWithTag("key_0").performClick() // 14th digit -> 600,000 + 60,000,000
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("60,600,000")
+
+            // Backspace back down to 12 digits: must snap cleanly with zero duplicate result nodes
+            composeTestRule.onNodeWithTag("key_backspace").performClick()
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("6,600,000")
+
+            composeTestRule.onNodeWithTag("key_backspace").performClick()
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("1,200,000")
+            assertEquals(1, composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true).fetchSemanticsNodes().size)
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun fiftyThousandPlusFiftyThousandPlus_updatesSteadilyWithoutJitterOrGhostNodes() {
+        composeTestRule.setContent { CalculatorApp(viewModel = viewModel) }
+        composeTestRule.waitForIdle()
+        viewModel.onAction(CalculatorAction.SetSeparatorStyle(SeparatorStyle.COMMA))
+        composeTestRule.waitForIdle()
+
+        // 50,000 + 500
+        "50000".forEach { composeTestRule.onNodeWithTag("key_$it").performClick() }
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        "500".forEach { composeTestRule.onNodeWithTag("key_$it").performClick() }
+        composeTestRule.waitForIdle()
+        val exprHeightBefore = composeTestRule.onNodeWithTag("expression_container").getUnclippedBoundsInRoot().let {
+            (it.bottom - it.top).value
+        }
+
+        // Add '0' -> 50,000+5,000, then '0' -> 50,000+50,000, then second '+' -> 50,000+50,000+
+        composeTestRule.onNodeWithTag("key_0").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("55,000")
+
+        composeTestRule.onNodeWithTag("key_0").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("100,000")
+
+        composeTestRule.onNodeWithTag("key_add").performClick()
+        composeTestRule.waitForIdle()
+
+        val exprHeightAfterPlus = composeTestRule.onNodeWithTag("expression_container").getUnclippedBoundsInRoot().let {
+            (it.bottom - it.top).value
+        }
+        assertEquals("50000+50000+", viewModel.uiState.value.rawExpression)
+        assertEquals(exprHeightBefore, exprHeightAfterPlus, 0.5f)
+        assertEquals(1, composeTestRule.onAllNodesWithTag("result_text", useUnmergedTree = true).fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("result_text", useUnmergedTree = true).assertTextEquals("100,000")
+
+        // Backspace removes the second '+' cleanly with exact state reversal
+        composeTestRule.onNodeWithTag("key_backspace").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("50000+50000", viewModel.uiState.value.rawExpression)
+        assertEquals(
+            exprHeightBefore,
+            composeTestRule.onNodeWithTag("expression_container").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value },
             0.5f
         )
     }

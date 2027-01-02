@@ -49,17 +49,19 @@ Keep **Recall** automatically updated directly from GitHub Releases using [Obtai
 - **100% Offline & Minimal Permission:** Declares only `android.permission.VIBRATE` (install-time, no runtime prompt) for crisp hardware haptics. Zero network, storage, or tracking permissions; all history and settings stay on-device.
 - **Precision Math & Live Preview:** Evaluates expressions dynamically as you type with 34-digit IEEE `decimal128` (`BigDecimal`) internal precision, phone-calculator percentage behavior (`200 + 10% = 220`, `200 × 10% = 20`), repeated `=` chaining, and clear error states (`Can't divide by zero`, `Invalid expression`, `Number is too large`).
 - **One-Handed Reachability Mode:** Double-tap `=` while the display is empty to dock and scale the entire app (including History, Settings, and About) into the bottom-left or bottom-right corner (`58%`–`90%`). Drag the glowing corner grip to resize, double-tap the grip to reset (`76%`), or tap the side chevron to swap hands.
-- **Date-Grouped Calculation History:** Swipe down on the display (or tap the History icon) to browse past calculations grouped by *Today*, *Yesterday*, and date. Swipe up to close, tap any entry to reload it into the editor, delete with an *Undo* snackbar, share/copy entries (automatically aligned to your active separator style), or enable 7-day / 30-day auto-pruning.
+- **Date-Grouped Calculation History:** Swipe down on the display on phones, tablets, and foldables (or tap **History** in the `>= 840dp` side rail / `Modes` sheet on medium two-pane devices) to browse past calculations grouped by *Today*, *Yesterday*, and date. On large screens History starts closed and slides open on the **left** while the Calculator stays live on the **right**. Swipe up or press **Close** / **Back** to dismiss, tap any entry to reload it, delete with an *Undo* snackbar, share/copy entries (aligned to your active separator style), or enable 7-day / 30-day auto-pruning.
+- **Chains — Reactive Linked Calculations:** Open **Chains** from the **Modes** icon (`GridView`) in the top bar (or persistent side rail on tablets `>= 840dp`) for a multi-sheet node-free reactive scratchpad where results (`10 + 5 = 15`) stay live-linked to downstream lines (`[15] + 100 = 115`) with emerald connector arrows, live upstream cascades, cycle-guarded drag-and-drop replacement, safe pin-on-delete, an enlarged inline cursor strip for multi-digit edits (`12,345`), 50-step Undo/Redo, a collapsible 2-page keypad (`Keys` | `Model`), and Braun-editorial illustrations.
+- **Multi-Mode Offline Suite (Icon-Only `Modes` Button / `NavigationRail`):** Tap the grid icon in the calculator top bar (or persistent side rail on tablets `>= 840dp`) to switch between **Standard**, **Chains**, **Financial & Business** (TVM hybrid solver, penny-exact Loan amortization, Compound Growth chart, Margin, Tax/GST presets & saved scenarios), **Offline Unit & Currency Converter** (24 bundled currencies, Travel Rate Profiles, Quick-Paste import, affine Temp, SI/IEC Data, US/Metric/Imperial Cooking—still zero `INTERNET` permission!), **Date & Time** (`java.time` DST-safe intervals, business days & World Clock scrubber), and **Quick Stats** (BMI spectrum gauge, Pace splits, penny-exact Tip splitting, Stackable Discounts).
 - **Flat Borderless Keypad & Distinct Memory Row (`mc`, `m+`, `m−`, `mr`):** Every button is completely flat with zero drop shadows, zero elevation, and zero perimeter borders—relying on clean tonal surface separation, uniform Regular-weight typography across every key and display line (with enlarged operators, memory labels, `AC`, `( )`, matching `00` sizing, and a clear decimal legend inside `0`), a snappy `0.955×` press scale (`60ms`) with an instant fill shift, and immediate touch-down feedback. The distinct, static memory keys sit centered at **95%** of the size of all other keys with no indicator dots, and the flat borderless `m = ...` chip matches the main display's decimal precision and separator style while preserving full 34-digit `BigDecimal` internal precision.
 - **Instant Touch-Down Haptics & Sound:** Dedicated `TactileFeedbackController` uses `VibratorManager`/`VibrationEffect` and bundled low-latency `SoundPool` audio triggered immediately on touch-down (`PressInteraction.Press`) rather than on release, working independently of Android's global touch-feedback toggles while respecting Silent/Vibrate ringer mode.
 - **Curated Themes & Regional Formatting:** Eight visual themes (*System*, *Light*, *Dark*, *AMOLED Black*, *Braun / Dieter Rams*, *Nordic Slate & Sage*, *Obsidian & Amber*, and the 3D sculpted *Tactile Keycap* theme with optional **Vector keycap glyphs** covering all 24 keys including `AC`/`C`, `( )`, `+/−`, memory row, and decimal `.`/`,`), Android 12+ *Dynamic Color*, 8 configurable decimal precision modes (*Whole*, *Up to 2/3*, *Fixed 2/4/6/8*, *Auto*), and 6 number grouping styles (*Indian `5,24,895.50`*, *Locale*, *Comma*, *Space*, *Period*, *None*).
-- **Adaptive & Keyboard-Ready:** Switches automatically to a split two-pane Calculator + History workspace on tablets, foldables, and wide landscape viewports, and supports physical keyboards, numpads, `Shift+=` (`+`), and `Ctrl+C` / `Ctrl+V`.
+- **Adaptive & Keyboard-Ready:** Gives the Calculator full width on tablets, foldables, and wide landscape viewports with a collapsible **left** History pane (`[Rail] | [History] | [Calculator]` at `>= 840dp`), and supports physical keyboards, numpads, `Shift+=` (`+`), and `Ctrl+C` / `Ctrl+V` even while History is open beside the Calculator.
 - **Transparent About & Indie Tipping:** Dedicated **About** screen inside Settings displaying the dynamic app version, offline privacy badge, GitHub source/issue links, pre-filled developer email action, MIT & dependency licenses, and an asynchronously generated UPI QR tip dialog (`upi://pay` with automatic clipboard fallback).
 
 ### Tech Stack & Architecture
-- **UI & Motion:** 100% Jetpack Compose + Material Design 3, zero-reflow GPU `graphicsLayer` transforms in `OneHandedContainer`, and a single bundled official **Google Sans Flex v6.000** variable `.ttf` font leveraging `wght`, `opsz`, dynamic `wdth` condensing, theme-tuned `ROND`, `SPAC`, `slnt`, and OpenType tabular lining figures (`tnum, lnum`).
-- **Architecture:** Clean **MVVM + Unidirectional Data Flow (UDF)** (`CalculatorAction` → `CalculatorViewModel` → `StateFlow<CalculatorUiState>`) with thread-safe manual constructor injection (`AppContainer`).
-- **Offline Persistence:** **Room** (`calculator_history.db`, v2 with indexed timestamps and 500-row query cap) + **Jetpack DataStore Preferences** + `SavedStateHandle`.
+- **UI & Motion:** 100% Jetpack Compose + Material Design 3, zero-reflow GPU `graphicsLayer` transforms in `OneHandedContainer`, Coil (`coil-compose`) for bundled editorial artwork, and a single bundled official **Google Sans Flex v6.000** variable `.ttf` font leveraging `wght`, `opsz`, dynamic `wdth` condensing, theme-tuned `ROND`, `SPAC`, `slnt`, and OpenType tabular lining figures (`tnum, lnum`).
+- **Architecture:** Clean **MVVM + Unidirectional Data Flow (UDF)** (`CalculatorAction` / `ChainsAction` → ViewModels → `StateFlow` UI states) with thread-safe manual constructor injection (`AppContainer`).
+- **Offline Persistence:** **Room** (`calculator_history.db`, v4 with `calculation_history`, `chains_sheets`, `chains_lines`, `tax_presets`, `financial_scenarios`, `currency_profiles`, and `currency_rates` + explicit `MIGRATION_2_3` & `MIGRATION_3_4`) + **Jetpack DataStore Preferences** + `SavedStateHandle`.
 - **Release Optimization:** R8 code shrinking (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) with tailored ProGuard keep rules.
 
 ---
@@ -118,14 +120,15 @@ sha256sum app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle
 | **Enter / Exit One-Handed Mode** | Double-tap `=` on an empty display (or tap outside / **Full screen** pill / Back) |
 | **Resize One-Handed Window** | Drag the glowing top inner corner grip (`58%`–`90%`); double-tap grip to reset to `76%` |
 | **Switch Left / Right Hand** | Tap the side-gutter chevron button or configure in **Settings → One-handed side** |
-| **Open History** | Swipe down on the display card or tap the History icon |
-| **Close History** | Swipe up on the History header, bottom drag handle, empty state, or list bottom |
+| **Open History** | Swipe down on the display card (or tap **History** in the `>= 840dp` side rail / medium two-pane Modes sheet) |
+| **Close History** | Swipe up inside History, tap the **Close** (`×`) button, press Back, or toggle the rail item |
 | **Delete Last Character** | Tap `⌫` or swipe left/right across the expression text |
 | **Clear Expression (`AC` / `C`)** | Tap `AC` (shown when empty) / `C` (shown while editing, showing a result, or on error), or long-press `⌫` |
 | **Decimal Point (`.` / `,`)** | Long-press the `0` key (marked with a bottom-right decimal legend) |
 | **Parentheses `( )` / Sign Toggle `+/−`** | Tap Row 1, Column 2 (`( )` by default; switch to `+/−` in **Settings → Extra keypad key**) |
 | **Copy / Paste Expression** | Tap the result line to copy, or long-press the display surface for Copy / Paste |
 | **Memory Recall / Clear** | Tap `mr` or the `m = ...` chip to recall; tap `mc` or long-press the chip to clear |
+| **Open Modes & Chains** | Tap the Modes grid icon in the calculator display top bar (or use the `>= 840dp` side rail) |
 | **About & Indie Support** | Open **Settings** and tap the Info icon or **About Recall** row |
 
 ---
@@ -138,17 +141,26 @@ app/src/main/java/com/example/
 ├── domain/
 │   ├── CalculatorEngine.kt              # Pure Kotlin BigDecimal recursive-descent engine
 │   ├── CalculatorModels.kt              # ThemeMode, AppSettings, HistoryEntry, CalculationResult
-│   └── NumberFormatter.kt               # Grouping styles, precision rounding, scientific fallback
+│   ├── ChainsGraphEvaluator.kt          # Pure Kotlin DAG evaluator, cycle guard & pin-on-delete
+│   ├── ChainsModels.kt                  # ExprToken, ChainLine, ChainSheet, ChainDependencyEdge
+│   ├── ChainTokenCodec.kt               # Zero-dependency versioned token serializer for Room
+│   ├── NumberFormatter.kt               # Grouping styles, precision rounding, scientific fallback
+│   └── modes/                           # AppMode, FinancialSolvers, UnitCatalog, CurrencyEngine, DateTimeSolvers, HealthAndStatSolvers
 ├── data/
 │   ├── AppContainer.kt                  # Thread-safe manual DI container
-│   ├── CalculatorDatabase.kt            # Room DB v2 + MIGRATION_1_2
+│   ├── CalculatorDatabase.kt            # Room DB v4 + MIGRATION_1_2 + MIGRATION_2_3 + MIGRATION_3_4
+│   ├── ChainsDao.kt & ChainsEntities.kt # Normalized chains_sheets & chains_lines (FK cascade)
+│   ├── ChainsRepository.kt              # Reactive multi-sheet Flow & atomic save/delete
 │   ├── HistoryDao.kt & HistoryEntity.kt # Room entity & capped descending queries
 │   ├── HistoryRepository.kt             # Domain mapping, insert/delete/restore/prune
-│   └── SettingsDataStore.kt           # Preferences DataStore + session/memory persistence
+│   ├── SettingsDataStore.kt           # Preferences DataStore + session/memory/Chains/Modes flags
+│   └── modes/                           # Financial & Currency Room entities, DAOs & repositories
 └── ui/
     ├── CalculatorApp.kt                 # Root Scaffold, adaptive layout, onboarding & snackbars
     ├── CalculatorViewModel.kt           # StateFlow reducer, optimistic settings sync, actions
     ├── CalculatorUiState.kt             # Immutable state, CalculatorAction, CalculatorFeedback
+    ├── chains/                          # ChainsScreen, ChainsViewModel, ChainsCanvas, ChainsDock, ChainsSheetsDrawer, ChainsArtwork
+    ├── modes/                           # ModesLauncherSheet, ModesNavigationRail, FinancialScreen, ConverterScreen, DateTimeScreen, QuickStatScreen, ModesCharts
     ├── components/                      # CalculatorDisplay, CalculatorKeypad, TactileKeycapButton, KeycapVectorGlyphs, OneHandedContainer, TactileFeedback, Keyboard, Clipboard
     ├── history/HistoryScreen.kt         # Date-grouped history panel & swipe-up dismiss
     ├── settings/SettingsScreen.kt       # Grouped Material 3 preferences & palette swatches

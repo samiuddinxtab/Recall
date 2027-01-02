@@ -236,6 +236,36 @@ class ThemeContrastTest {
         assertContrast("TactileKeycap", "errorContainer", KeycapOnErrorContainer, KeycapErrorContainer, 4.5)
     }
 
+    @Test
+    fun linkTokens_meetWcagAaContrastAcrossAllCuratedThemes() {
+        assertContrast("Light", "linkAccent on background", LinkAccentLight, LightBackground, 4.5)
+        assertContrast("Light", "linkAccent on display", LinkAccentLight, LightDisplaySurface, 4.5)
+        assertContrast("Light", "onLinkContainer on linkContainer", OnLinkContainerLight, LinkContainerLight, 4.5)
+
+        assertContrast("Dark", "linkAccent on background", LinkAccentDark, DarkBackground, 4.5)
+        assertContrast("Dark", "linkAccent on display", LinkAccentDark, DarkDisplaySurface, 4.5)
+        assertContrast("Dark", "onLinkContainer on linkContainer", OnLinkContainerDark, LinkContainerDark, 4.5)
+
+        assertContrast("AMOLED", "linkAccent on background", LinkAccentDark, AmoledBlack, 4.5)
+        assertContrast("AMOLED", "onLinkContainer on linkContainer", OnLinkContainerDark, LinkContainerDark, 4.5)
+
+        assertContrast("Braun", "linkAccent on background", BraunLinkAccent, BraunBackground, 4.5)
+        assertContrast("Braun", "linkAccent on display", BraunLinkAccent, BraunDisplaySurface, 4.5)
+        assertContrast("Braun", "onLinkContainer on linkContainer", BraunOnLinkContainer, BraunLinkContainer, 4.5)
+
+        assertContrast("Nordic", "linkAccent on background", NordicLinkAccent, NordicBackground, 4.5)
+        assertContrast("Nordic", "linkAccent on display", NordicLinkAccent, NordicDisplaySurface, 4.5)
+        assertContrast("Nordic", "onLinkContainer on linkContainer", NordicOnLinkContainer, NordicLinkContainer, 4.5)
+
+        assertContrast("Obsidian", "linkAccent on background", ObsidianLinkAccent, ObsidianBackground, 4.5)
+        assertContrast("Obsidian", "linkAccent on display", ObsidianLinkAccent, ObsidianDisplaySurface, 4.5)
+        assertContrast("Obsidian", "onLinkContainer on linkContainer", ObsidianOnLinkContainer, ObsidianLinkContainer, 4.5)
+
+        assertContrast("TactileKeycap", "linkAccent on background", KeycapLinkAccent, KeycapBackground, 4.5)
+        assertContrast("TactileKeycap", "linkAccent on display", KeycapLinkAccent, KeycapDisplaySurface, 4.5)
+        assertContrast("TactileKeycap", "onLinkContainer on linkContainer", KeycapOnLinkContainer, KeycapLinkContainer, 4.5)
+    }
+
     private fun assertContrast(palette: String, role: String, fg: Color, bg: Color, minRatio: Double) {
         val ratio = contrastRatio(fg, bg)
         assertTrue(

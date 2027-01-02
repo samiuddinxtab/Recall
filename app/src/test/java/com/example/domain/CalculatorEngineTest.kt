@@ -439,6 +439,20 @@ class CalculatorEngineTest {
         val german = NumberFormatter.formatExpressionWithMapping("1234.5", SeparatorStyle.LOCALE, Locale.GERMANY)
         assertEquals("1.234,5", german.formatted)
         assertEquals(german.formatted, NumberFormatter.cleanForClipboard(german.display))
+
+        // Trailing binary operator must not emit an orphan wrap hint (\u200B) or trailing hair-space whitespace
+        val zwsp = NumberFormatter.CHAR_ZERO_WIDTH_SPACE
+        val hair = NumberFormatter.CHAR_HAIR_SPACE
+        val trailingPlus = NumberFormatter.formatExpressionWithMapping("50000+50000+", SeparatorStyle.COMMA, Locale.US)
+        assertEquals("50,000$zwsp$hair+$hair" + "50,000$hair+", trailingPlus.display)
+        assertEquals("50,000 + 50,000 +", NumberFormatter.cleanForClipboard(trailingPlus.display))
+        assertEquals("50000+50000+", NumberFormatter.sanitizePasteInput(trailingPlus.display, Locale.US))
+        assertEquals(trailingPlus.formatted.length, trailingPlus.displayToFormatted[trailingPlus.display.length])
+        assertEquals(trailingPlus.display.length, trailingPlus.formattedToDisplay[trailingPlus.formatted.length])
+
+        // Appending a digit after the trailing '+' promotes it to a full hair-spaced, wrappable operator
+        val withRightDigit = NumberFormatter.formatExpressionWithMapping("50000+50000+5", SeparatorStyle.COMMA, Locale.US)
+        assertEquals("50,000$zwsp$hair+$hair" + "50,000$zwsp$hair+$hair" + "5", withRightDigit.display)
     }
 
     @Test
